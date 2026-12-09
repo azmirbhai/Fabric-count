@@ -6242,9 +6242,9 @@ function _grpOf(p) { return p ? String(isGomez() ? (p.program || '') : (p.projec
 // A saved challan keeps the format it was issued in, whatever the toggle says now
 function _groupIsGomez(group) {
     if (group && group.grpMode) return group.grpMode === 'gomez';
-    const k = String((group && group.key) || '');
-    if (k.indexOf('prog:') === 0) return true;
-    if (k.indexOf('proj:') === 0) return false;
+    const k = String((group && group.key) || '').replace(/^nb:/, '');
+    if (k.indexOf('prog:') === 0 || k.indexOf('gcard:') === 0) return true;
+    if (k.indexOf('proj:') === 0 || k.indexOf('card:') === 0) return false;
     return isGomez();
 }
 function _grpIconHTML() { return isGomez() ? '&#129513;' : '&#128193;'; }
@@ -19363,7 +19363,7 @@ async function startChallanQueue() {
         for (let i = 0; i < pages.length; i++) {
             const { nb, no, pd } = pages[i];
             updatePdfOverlay(`Rendering ${nb ? 'No Bill ' : ''}challan ${i+1} of ${totalPages}…`);
-            const html = nb ? buildNoBillChallanHTML(pd.s, no, pd.group.cards.map(c => c.name)) : buildChallanPageHTML(pd.s, pd.group, no, i+1, totalPages);
+            const html = nb ? buildNoBillChallanHTML(pd.s, no, pd.group.cards.map(c => c.name), pd.group) : buildChallanPageHTML(pd.s, pd.group, no, i+1, totalPages);
             if (!html) continue;
             const div  = buildPageDiv(html);
             await new Promise(r => setTimeout(r, 50));
@@ -19393,9 +19393,14 @@ async function startChallanQueue() {
    Shows only noBill-flagged entries, one challan per session.
    ═══════════════════════════════════════════════════════════════════ */
 
-function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
+function buildNoBillChallanHTML(s, challanNo, onlyCardNames, group) {
     const sessProfs = getSessionProfiles(s);
     const _only = onlyCardNames && onlyCardNames.length ? new Set(onlyCardNames.map(n => String(n).trim().toLowerCase())) : null;
+    // Same Program / Project rules as the regular challan: ERP groups by project, Gomez by program.
+    // A saved No Bill record keeps the format it was issued in, whatever the toggle says now.
+    const _gm = _groupIsGomez(group || null);
+    const _multi = !!(group && group.multi);
+    const _perCard = _gm || _multi;   // per-card Program / Project / long description instead of once in the band
 
     const noBillCards = [];
     (s.cards || []).forEach(card => {
@@ -19408,6 +19413,8 @@ function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
         // Build fabric details exactly like the regular challan PASS 1
         const specBits = [];
         if (cp) {
+            if (_multi && !_gm && cp.program) specBits.push(`Program: <b>${_esc(cp.program)}</b>`);
+            if (_perCard && cp.project) specBits.push(`<span style="font-size:7.5px;font-weight:600;color:#444;">Project: <b>${_esc(cp.project)}</b></span>`);
             if (cp.poNumber)     specBits.push(`PO#: <b>${_esc(cp.poNumber)}</b>`);
             if (cp.dia)          specBits.push(`Dia: <b>${_esc(cp.dia)}</b>`);
             if (cp.style)        specBits.push(`Style: <b>${_esc(cp.style)}</b>`);
@@ -19418,13 +19425,15 @@ function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
             if (cp.finishDia)    specBits.push(`Finish Dia: <b>${_esc(cp.finishDia)}</b>`);
             if (cp.fabricNature) specBits.push(`Fabric Nature: <b>${_esc(cp.fabricNature)}</b>`);
         }
+        const cardLongDesc = (_perCard && cp && cp.longDescription) ? String(cp.longDescription).trim() : '';
+        const longDescHtml = cardLongDesc ? `<div style="margin-top:${specBits.length ? '4px' : '0'};font-weight:700;color:#111;line-height:1.35;">${_esc(cardLongDesc)}</div>` : '';
         const fabricDetailsHtml = specBits.length ? specBits.join(' &nbsp;·&nbsp; ') : '—';
         const yarnLines = (cp && cp.yarnDetails && cp.yarnDetails.length)
             ? cp.yarnDetails.map(y => '◆ ' + _esc((y.color ? '['+y.color+'] ' : '') + y.info))
             : ['—'];
         // The card's REAL party from its own profile — never the shared group name
         const realParty = (cp && cp.party) ? String(cp.party).trim() : (s.party || '').trim();
-        noBillCards.push({ card, cp, nbEntries, totalKg, totalRl, fabricDetailsHtml, yarnLines, realParty });
+        noBillCards.push({ card, cp, nbEntries, totalKg, totalRl, fabricDetailsHtml, longDescHtml, yarnLines, realParty });
     });
 
     if (!noBillCards.length) return null;
@@ -19443,7 +19452,7 @@ function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
 
     // ── Compact mode — same logic as regular challan ─────────────────
     const totalYarnRows = noBillCards.reduce((acc, nc) => acc + nc.yarnLines.length, 0);
-    const compact    = totalYarnRows > 16;
+    const compact    = totalYarnRows > 16 || noBillCards.length > 8 || (_gm && noBillCards.length > 6);
     const tdPad      = compact ? '4px 8px'  : '7px 8px';
     const nameSize   = compact ? '11px'     : '12px';
     const detailSize = compact ? '8px'      : '9px';
@@ -19452,6 +19461,25 @@ function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
     const grandRl  = noBillCards.reduce((a,c) => a+c.totalRl, 0);
     const topParty = (_nbParties.length === 1 ? _nbParties[0]
         : _nbParties.length > 1 ? 'Multiple Parties' : sessDisplayParty(s)).toUpperCase();
+
+    // ── Program / Project band (same as the regular challan) ─────────────
+    // A saved No Bill record stores its project as "NO BILL · 1234" — strip that tag, and fall back to the cards' own profiles.
+    const _grpVal = p => String(_gm ? (p.program || '') : (p.project || '')).trim();
+    let _bandName = group && group.project ? String(group.project).replace(/^NO BILL\s*(·\s*)?/i, '').trim() : '';
+    if (!_bandName) _bandName = [...new Set(noBillCards.map(nc => nc.cp ? _grpVal(nc.cp) : '').filter(Boolean))].join(' / ');
+    const _gmProjs = _gm ? [...new Set(noBillCards.map(nc => nc.cp ? String(nc.cp.project || '').trim() : '').filter(Boolean))] : [];
+    const _bandProgProf = (!_perCard) ? noBillCards.map(nc => nc.cp).find(p => p && p.program) : null;
+    const _bandBuyer = noBillCards.map(nc => (nc.cp && nc.cp.buyerName) ? String(nc.cp.buyerName).trim() : '').filter(Boolean)[0] || '';
+    const _bandLongDesc = (!_perCard) ? noBillCards.map(nc => nc.cp).find(p => p && p.longDescription) : null;
+    const _bandHTML = `
+            <div class="chal-project-band">
+                <div class="chal-project-name">${_bandName ? _esc(_bandName) : (_gm ? 'Program: N/A' : 'Project: N/A')}${_gmProjs.length ? `<span style="font-size:8px;font-weight:600;color:#444;margin-left:10px;letter-spacing:0;">Project: ${_gmProjs.map(_esc).join(' · ')}</span>` : ''}</div>
+                <div class="chal-project-meta" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;">
+                    ${_bandProgProf ? `<div class="chal-project-spec" style="white-space:nowrap;">Program: <span class="chal-highlight">${_esc(_bandProgProf.program)}</span></div>` : ''}
+                    ${_bandBuyer ? `<div class="chal-project-spec" style="white-space:nowrap;">Buyer: <span class="chal-highlight">${_esc(_bandBuyer)}</span></div>` : ''}
+                </div>
+                ${_bandLongDesc ? `<div class="chal-project-spec"><span class="chal-highlight">${_esc(_bandLongDesc.longDescription)}</span></div>` : ''}
+            </div>`;
 
     // ── Build rows — one sub-row per yarn line (rowspan for card cells) ─
     let rows = '';
@@ -19464,7 +19492,7 @@ function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
                     <td rowspan="${rspan}" style="padding:${tdPad};border-right:1px solid #eee;">
                         <div style="font-size:${nameSize};font-weight:700;color:#111;">${_esc(nc.card.name)}</div>
                     </td>
-                    <td rowspan="${rspan}" style="width:30%;font-size:${detailSize};color:#444;padding:${tdPad};border-right:1px solid #eee;">${nc.fabricDetailsHtml}</td>
+                    <td rowspan="${rspan}" style="width:30%;font-size:${detailSize};color:#444;padding:${tdPad};border-right:1px solid #eee;">${(nc.fabricDetailsHtml === '—' && nc.longDescHtml) ? '' : nc.fabricDetailsHtml}${nc.longDescHtml || ''}</td>
                     <td style="font-size:${detailSize};color:#444;padding:${tdPad};">${yarnLine}</td>
                     <td rowspan="${rspan}" style="text-align:center;width:34px;font-size:11px;font-weight:600;color:#111;padding:${tdPad};border-left:1px solid #eee;">${nc.totalRl}</td>
                     <td rowspan="${rspan}" style="text-align:right;width:72px;font-size:12px;font-weight:700;color:#111;padding:${tdPad};">${nc.totalKg.toFixed(2)}</td>
@@ -19510,10 +19538,11 @@ function buildNoBillChallanHTML(s, challanNo, onlyCardNames) {
                     <div class="chal-info-val">${_esc(s.id)}</div>
                 </div>
             </div>
-            <div class="chal-addr-row" style="margin-bottom:12px;">
+            <div class="chal-addr-row">
                 <div class="chal-info-lbl">Address</div>
                 ${_challanAddrHTML(noBillCards.map(nc => (nc.cp && nc.cp.party) ? nc.cp.party : s.party))}
             </div>
+${_bandHTML}
             <div class="chal-table-wrap">
             <table class="chal-table">
                 <thead><tr>
@@ -19781,7 +19810,7 @@ async function reprintChallan(sessId, key) {
     try {
         const baseCards = _isNb ? cards.filter(c => (c.entries || []).some(e => e.noBill === true)) : cards;
         const pd = _challanPrintData(s, Object.assign({}, group, { cards: baseCards }), ch.no, _isNb, _recMode(ch));
-        const html = _isNb ? buildNoBillChallanHTML(pd.s, ch.no, pd.group.cards.map(c => c.name)) : buildChallanPageHTML(pd.s, pd.group, ch.no, 1, 1);
+        const html = _isNb ? buildNoBillChallanHTML(pd.s, ch.no, pd.group.cards.map(c => c.name), pd.group) : buildChallanPageHTML(pd.s, pd.group, ch.no, 1, 1);
         if (!html) { showToast('⚠ No No-Bill entries left for this challan'); return; }
         const div  = buildPageDiv(html);
         await new Promise(r => setTimeout(r, 50));
@@ -19831,7 +19860,7 @@ async function reprintSelectedChallans() {
             const pd = _challanPrintData(s, Object.assign({}, group, { cards: baseCards }), rec.no, _isNb, _recMode(rec));
             baseCards.concat(pd.share.used).forEach(c => printed.add(idOfCard(c)));
             pd.share.other.forEach(id => clash.add(id));
-            const html = _isNb ? buildNoBillChallanHTML(pd.s, rec.no, pd.group.cards.map(c => c.name)) : buildChallanPageHTML(pd.s, pd.group, rec.no, i+1, selected.length);
+            const html = _isNb ? buildNoBillChallanHTML(pd.s, rec.no, pd.group.cards.map(c => c.name), pd.group) : buildChallanPageHTML(pd.s, pd.group, rec.no, i+1, selected.length);
             if (!html) continue;
             const div  = buildPageDiv(html);
             await new Promise(r => setTimeout(r, 40));
