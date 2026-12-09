@@ -1,5 +1,11 @@
 {
   "appId": "com.fabriccount.app",
   "appName": "Fabric Count",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "LiveUpdate": {
+      "readyTimeout": 10000,
+      "autoDeleteBundles": true
+    }
+  }
 }

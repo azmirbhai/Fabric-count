@@ -1,0 +1,19 @@
+{
+  "buildCommand": "node scripts/build-update.mjs",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/updates/latest.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    },
+    {
+      "source": "/updates/(.*).zip",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    }
+  ]
+}

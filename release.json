@@ -1,0 +1,6 @@
+{
+  "mandatory": false,
+  "notes": "Bug fixes and improvements",
+  "minNativeBuild": 1,
+  "storeUrl": "https://github.com/azmirbhai/Fabric-count/releases/latest/download/fabric-count.apk"
+}
