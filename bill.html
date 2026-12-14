@@ -482,6 +482,17 @@ html[data-theme=dark] .att.warn .ai,html[data-theme=dark] .mdi{background:#3b2a0
 .bpa{font-size:10.5px;font-weight:400;line-height:1.3;margin-top:1px;color:#333}
 /* printing: only the invoice goes to paper (the floating "Make bill" button used to leak onto the page) */
 @media print{#fab,.fab,#hold,#pks,#pwm,#cfm,#cmd,#selbar,#ed,#toast,#mz,header,nav,.bar,.wm{display:none!important}}
+/* ═══ PDF / print: pitch-black text + rows with half-height column dividers ═══ */
+.pg,.pg *{color:#000!important;opacity:1!important;text-shadow:none!important;-webkit-text-fill-color:#000!important}
+/* tables: black horizontal line under every row, NO full cell borders */
+.pg .bg,.pg .bsum{border-collapse:collapse!important;border:0!important;border-left:1px solid #000!important;border-right:1px solid #000!important}   /* table side borders only (left + right) */
+.pg .bg th,.pg .bg td,.pg .bsum th,.pg .bsum td{border-left:0!important;border-right:0!important;border-bottom:.5px solid #000!important}
+.pg .bg th,.pg .bg tfoot td,.pg .bsum th{border-top:1.2px solid #000!important;border-bottom:1.2px solid #000!important}
+.pg .bg tbody tr:nth-child(even) td{background-color:transparent!important}
+/* middle column dividers: a short line, only half the row height, centred */
+.pg .bg th+th,.pg .bg td+td,.pg .bsum th+th,.pg .bsum td+td{background-image:linear-gradient(#000,#000)!important;background-repeat:no-repeat!important;background-position:left center!important;background-size:.6px 50%!important}
+/* Challan No and Program (program / card / buyer lines) in bold */
+.pg .bg td.cn,.pg .bg td.cn *,.pg .bg .pn{font-weight:800!important}
 </style></head><body class="first ld">
 <div id="app">
 <header><button type="button" class="hb0" onclick="goBackToFabric()" title="Back to Fabric Count" aria-label="Back to Fabric Count"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><img id="hlogo" alt=""><div class="ht"><b>KC Billing</b><span id="st">Loading…</span></div><button onclick="openCmd()" title="Search everything (Ctrl+K)" aria-label="Search everything"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button id="bpriv" onclick="togPriv()" title="Hide amounts" aria-label="Hide amounts" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.500 12 18.5 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button><button id="bthm" onclick="togTheme()" title="Switch light or dark" aria-label="Switch light or dark theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg></button><button onclick="load(true)" title="Reload" aria-label="Reload"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 3.500v4h-4"/></svg></button><div id="ldbar"></div></header>
@@ -549,7 +560,7 @@ if(_h&&_h.kp&&_h.ch&&_h.pp&&_h.rb){
 <div class="card"><b>Backup</b><div class="sm">Downloads all bills, rates, buyer names and held challans as one file. The delete password is left out.</div><button style="width:100%;margin-top:10px" onclick="backup()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg> Download backup</button></div></section>
 </div>
 <button id="fab" class="go fab" hidden onclick="findLines()"></button><datalist id="dl"></datalist><datalist id="dlf"></datalist>
-<div id="ov" hidden><div class="bar"><b id="ovt">Bill Preview</b><button class="bx" aria-label="Close" onclick="$('ov').hidden=true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span class="ba"><button id="ovedit" onclick="openEdit(enc(CUR[0].no))"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg> Edit</button><span class="zm"><button onclick="zoomBy(-.15)" aria-label="Zoom out">−</button><button onclick="zoomBy(.15)" aria-label="Zoom in">+</button></span><button onclick="shareBills()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.500" r="2.500"/><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="18.500" r="2.500"/><path d="m8.300 10.800 7.400-4.100M8.300 13.200l7.400 4.100"/></svg> Share</button><button onclick="window.print()" style="background:var(--b);color:#fff"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 18H5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/></svg> Print PDF</button></span></div><div id="sheet"></div></div>
+<div id="ov" hidden><div class="bar"><b id="ovt">Bill Preview</b><button class="bx" aria-label="Close" onclick="$('ov').hidden=true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span class="ba"><button id="ovedit" onclick="openEdit(enc(CUR[0].no))"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg> Edit</button><span class="zm"><button onclick="zoomBy(-.15)" aria-label="Zoom out">−</button><button onclick="zoomBy(.15)" aria-label="Zoom in">+</button></span><button onclick="shareBills()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.500" r="2.500"/><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="18.500" r="2.500"/><path d="m8.300 10.800 7.400-4.100M8.300 13.200l7.400 4.100"/></svg> Share</button><button id="ovdl" onclick="downloadPDF()" style="background:var(--b);color:#fff"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg> Download PDF</button><button onclick="window.print()" style="background:var(--b);color:#fff"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 18H5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/></svg> Print PDF</button></span></div><div id="sheet"></div></div>
 <div id="pks" class="sh2" hidden><div class="sheet"><div class="grab"></div><div class="sht"><b id="pkt">Choose party</b><button onclick="closePk()" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="srch"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="pkq" placeholder="Search party…" oninput="pkRender()" autocomplete="off"></div><div id="pkl" class="pkl"></div></div></div>
 <div id="selbar" hidden><div id="selinfo"></div><div class="selb"><button onclick="pickView()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 18H5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z"/></svg> Print</button><button onclick="pickShare()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.500" r="2.500"/><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="18.500" r="2.500"/><path d="m8.300 10.800 7.400-4.100M8.300 13.200l7.400 4.100"/></svg> Share</button><button onclick="pickCSV()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg> CSV</button><button class="dng" onclick="pickDel()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg> Delete</button><button onclick="clearPick()" aria-label="Clear selection"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
 <div id="ed" hidden><div class="edbar"><b id="edt">Edit bill</b><button onclick="closeEdit()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg> Close</button></div><div id="edb"></div><div class="edfoot"><div id="edsum"></div><button class="go" onclick="saveEdit()">Save changes</button></div></div>
@@ -597,7 +608,7 @@ function setMode(m){mode=m;['s','n','r'].forEach(k=>$('m_'+k).classList.toggle('
 
 /* ── Fabric Count data (read-only) ── */
 let _rt=0,_live=false,lastSig=null;const GOT={d:0,p:0,g:0};
-function applyFD(){buildRows();fillParties();renderSess(60);try{renderBills();renderRates()}catch(e){}}
+function applyFD(){_pa.clear();buildRows();fillParties();renderSess(60);try{renderBills();renderRates()}catch(e){}}
 function liveStatus(){$('st').textContent='Live · '+SES.length+' sessions'}
 function scheduleApply(){clearTimeout(_rt);if(LOADING&&!(GOT.d&&GOT.p&&GOT.g))return;   // first load: wait until sessions, profiles and groups have all arrived, then draw once
   _rt=setTimeout(()=>{
@@ -614,6 +625,7 @@ function startLive(){
   db.ref('fc_v46_data').on('value',a=>{SES=arr(a.val());GOT.d=1;scheduleApply()},liveFail);
   db.ref('fc_v46_profiles').on('value',b=>{PROF=arr(b.val());GOT.p=1;scheduleApply()});
   db.ref('fc_v46_groups').on('value',g=>{GR=arr(g.val());GOT.g=1;scheduleApply()});
+  db.ref('fc_v46_parties').on('value',t=>{PT=arr(t.val());scheduleApply()},()=>{});
   db.ref('.info/connected').on('value',c=>{if(c.val()===false&&SES.length)$('st').textContent='Offline · cached data · '+SES.length+' sessions';else if(c.val()===true&&SES.length)liveStatus()});
   setTimeout(()=>{if(busy()){LOADING=BLOAD=false;setBusy();try{applyFD();renderBills()}catch(e){}liveFail()}},12000);   // never spin forever on a dead connection
 }
@@ -758,6 +770,56 @@ function quick(i){const p=HP[i].p,bm=billedMap();tab(1);setMode('s');SEL.clear()
   [...$('party').options].forEach(o=>{if(o.value.toLowerCase()===p.toLowerCase())$('party').value=o.value});
   rows.forEach(r=>{if(r.party.toLowerCase()===p.toLowerCase()&&!isHeld(r)&&!bm.has(r.rk)&&!bm.has(r.party.toLowerCase()+'|'+r.date+'|'+nz(r.no)))SEL.add(String(r.sid))});
   syncPk();renderSess();findLines()}
+
+/* ── Download bills as a real .pdf file (A4, one page per bill). Built inside the page: no internet, no extra library ── */
+const PDFW=190*96/25.4,PDFH=274*96/25.4;
+async function pageJPEG(pg,S){
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:-99999px;top:0;background:#fff';document.body.appendChild(host);
+  try{
+    const c=pg.cloneNode(true);c.style.margin='0';c.style.boxShadow='none';host.appendChild(c);
+    const cs=getComputedStyle(document.body),ff=cs.fontFamily.replace(/"/g,'&quot;'),
+      css=[...document.querySelectorAll('style')].map(t=>t.textContent).join('\n').replace(/\]\]>/g,']]]]><![CDATA[>'),
+      html=new XMLSerializer().serializeToString(c),
+      svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+PDFW+'" height="'+PDFH+'"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:'+PDFW+'px;height:'+PDFH+'px;background:#fff;font-size:'+cs.fontSize+';line-height:'+cs.lineHeight+';font-family:'+ff+';color:#000"><style><![CDATA['+css+']]></style>'+html+'</div></foreignObject></svg>',
+      img=new Image();
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('render'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
+    const cv=document.createElement('canvas');cv.width=Math.round(PDFW*S);cv.height=Math.round(PDFH*S);
+    const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.95));if(!blob)throw new Error('canvas');
+    return{data:new Uint8Array(await blob.arrayBuffer()),w:cv.width,h:cv.height}
+  }finally{host.remove()}
+}
+function makePDF(pages){   // one full-bleed JPEG per A4 page, 10 mm margins
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const push=x=>{if(typeof x==='string')x=enc.encode(x);parts.push(x);len+=x.length},obj=(n,fn)=>{offs[n]=len;push(n+' 0 obj\n');fn();push('\nendobj\n')};
+  const mm=v=>v*72/25.4,PW=mm(210),PH=mm(297),n=pages.length,f=v=>v.toFixed(2);
+  push('%PDF-1.4\n');
+  obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>push('<< /Type /Pages /Count '+n+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>'));
+  pages.forEach((j,i)=>{const pg=3+i*3,ct=pg+1,im=pg+2,w=mm(190),h=mm(274),c='q '+f(w)+' 0 0 '+f(h)+' '+f(mm(10))+' '+f(PH-mm(10)-h)+' cm /Im0 Do Q';
+    obj(pg,()=>push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+f(PW)+' '+f(PH)+'] /Resources << /XObject << /Im0 '+im+' 0 R >> >> /Contents '+ct+' 0 R >>'));
+    obj(ct,()=>push('<< /Length '+c.length+' >>\nstream\n'+c+'\nendstream'));
+    obj(im,()=>{push('<< /Type /XObject /Subtype /Image /Width '+j.w+' /Height '+j.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+j.data.length+' >>\nstream\n');push(j.data);push('\nendstream')})});
+  const xr=len,tot=3+n*3;push('xref\n0 '+tot+'\n0000000000 65535 f \n');
+  for(let i=1;i<tot;i++)push(String(offs[i]).padStart(10,'0')+' 00000 n \n');
+  push('trailer\n<< /Size '+tot+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');
+  return new Blob(parts,{type:'application/pdf'})
+}
+async function downloadPDF(){
+  const pgs=[...document.querySelectorAll('#sheet .pg')];if(!pgs.length)return;
+  const btn=$('ovdl'),old=btn.innerHTML;btn.disabled=true;btn.textContent='Preparing PDF…';
+  try{
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    const S=innerWidth<700?2.5:3,pages=[];
+    for(const pg of pgs)pages.push(await pageJPEG(pg,S));
+    const safe=t=>String(t).replace(/[^\w.-]+/g,'-').replace(/^-+|-+$/g,''),
+      name=pgs.length===1&&CUR[0]?'Invoice-'+safe(CUR[0].no)+'.pdf':'Bills-'+pgs.length+'-'+new Date().toISOString().slice(0,10)+'.pdf',
+      url=URL.createObjectURL(makePDF(pages)),a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    toast('PDF downloaded')
+  }catch(e){console.error(e);toast('Could not create the PDF ('+(e&&e.message||'error')+') — try Print PDF instead')}
+  finally{btn.disabled=false;btn.innerHTML=old}
+}
 function shareBills(){const t=CUR.map(b=>`${B.set.name||'KNIT CONCERN'} — Invoice ${b.no}\n${b.party}${b.prog?' ('+b.prog+')':''}\nInvoice date: ${dm(b.date)}\nKG ${f2(b.kg)} · Total ৳${fmt(b.total)}\n${words(b.total)}`).join('\n\n');
   navigator.share?navigator.share({text:t}).catch(()=>{}):window.open('https://wa.me/?text='+encodeURIComponent(t))}
 function exportCSV(only){const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"',o=[['Bill','Invoice date','Party','Challan date','Challan','Fabric','Program','Dia','GSM','Roll','KG','Rate','Amount','Bill total']];
@@ -797,8 +859,17 @@ const same=i=>lines.filter(l=>ckey(l)===ckey(lines[i]));
 const bkey=(party,program)=>{const p=nm(String(program||'').replace(/,?\s*\(KNIT CARD.*$/i,''));return p?enc(nm(party)+'|'+p):''};   // the knit card no. is ignored
 const buyerOf=(party,program)=>(B.buyers||{})[bkey(party,program)]||'';
 /* party address: saved here (Edit bill → Party address), or taken from a Fabric Count group that has an address */
-const paddrOf=party=>{const k=enc(nm(party)),v=(B.paddr||{})[k];if(v)return v;const n=String(party||'').toLowerCase().trim(),g=GR.find(g=>String(g.name||'').toLowerCase().trim()===n||(g.members||[]).some(m=>String(m).toLowerCase().trim()===n));return g?String(g.address||g.addr||'').trim():''};
-function savePAddr(party,v){v=String(v||'').trim();const k=enc(nm(party));B.paddr=B.paddr||{};if(v){B.paddr[k]=v;db.ref(P+'paddr/'+k).set(v)}else{delete B.paddr[k];db.ref(P+'paddr/'+k).remove()}LS('kcb_b',B);toast(v?'Party address saved':'Party address removed')}
+const ADK=['address','addr','partyAddress','party_address','partyAddr','address1','addressLine','location'],adOf=o=>{if(!o||typeof o!=='object')return '';for(const k of ADK){const v=o[k];if(typeof v==='string'&&v.trim())return v.trim()}return ''};
+let PT=[];const _pa=new Map();
+const paddrOf=party=>{const k=enc(nm(party)),v=(B.paddr||{})[k];if(v)return v;   // 1) typed here (Edit bill → Party address)
+  const n=nm(party);if(!n)return '';if(_pa.has(n))return _pa.get(n);
+  const same=x=>nm(x)===n;let r='';
+  const g=GR.find(g=>same(g.name)||(g.members||[]).some(same));if(g)r=adOf(g);   // 2) Fabric Count group
+  if(!r)for(const x of PT){if(same(x.name||x.party||x.partyName)){r=adOf(x);if(r)break}}   // 3) Fabric Count party list
+  if(!r)for(const x of SES){if(same(x.party)){r=adOf(x);if(r)break}}   // 4) address saved on the party's sessions
+  if(!r)for(const x of PROF){if(same(x.party)){r=adOf(x);if(r)break}}   // 5) ... or on its card profiles
+  _pa.set(n,r);return r};
+function savePAddr(party,v){_pa.clear();v=String(v||'').trim();const k=enc(nm(party));B.paddr=B.paddr||{};if(v){B.paddr[k]=v;db.ref(P+'paddr/'+k).set(v)}else{delete B.paddr[k];db.ref(P+'paddr/'+k).remove()}LS('kcb_b',B);toast(v?'Party address saved':'Party address removed')}
 function setBuyer(i,v){same(i).forEach(l=>{l.buyer=v;l.byTyped=true})}
 function commitBuyer(i){const a=same(i),v=String(a[0].buyer||'').trim(),keys=new Set(a.map(l=>bkey(l.party,l.program)).filter(Boolean));B.buyers=B.buyers||{};
   keys.forEach(k=>{if(v){B.buyers[k]=v;db.ref(P+'buyers/'+k).set(v)}else{delete B.buyers[k];db.ref(P+'buyers/'+k).remove()}});LS('kcb_b',B);
@@ -940,7 +1011,7 @@ function sheetHTML(b){
 <div class="bhc"><div class="bk">SUB CONTRACT KNITTING BILL</div><div class="bti">INVOICE</div></div>
 <div class="bct">${[S.addr,S.phone,S.email].filter(Boolean).map(esc).join('<br>')}</div></div>
 <div class="bm"><div class="bto"><small>BILL TO</small><b>${esc(b.party)}</b>${paddrOf(b.party)?`<div class="bpa">${esc(paddrOf(b.party))}</div>`:''}<div class="bsub">Description: Knitting charge for grey fabric</div></div>
-<div class="bmeta"><div class="no"><span>Bill No.</span><b>${esc(b.no)}</b></div><div><span>Bill Date</span><b>${dm(b.date)}</b></div>${b.edited?`<div><span>Edited On</span><b>${dtm(b.edited)}</b></div>`:''}${rg?`<div><span>Challan Period</span><b>${rg}</b></div>`:''}</div></div>
+<div class="bmeta"><div class="no"><span>Bill No.</span><b>${esc(b.no)}</b></div><div><span>Bill Date</span><b>${dm(b.date)}</b></div>${b.edited?`<div><span>Edited On</span><b>${dtm(b.edited)}</b></div>`:''}${ds.length&&ds[0].getTime()!==ds[e].getTime()?`<div><span>Challan Period</span><b>${rg}</b></div>`:''}</div></div>
 <div class="bst"><div><small>CHALLANS</small><b>${ch}</b></div><div><small>DELIVERY DAYS</small><b>${days}</b></div><div><small>FABRIC TYPES</small><b>${nfab}</b></div><div><small>ROLLS</small><b>${rolls}</b></div><div><small>TOTAL KG</small><b>${f2(b.kg)}</b></div></div>
 <table class="bg"><thead><tr><th>SL</th><th>Date</th><th>Challan No</th><th>Fabric Type</th><th>Program / Buyer</th><th class="dc">Dia / GG</th><th class="n">Roll</th><th class="n">KG</th><th class="n">Rate</th><th class="n">Amount (Tk)</th></tr></thead><tbody>
 ${R.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.date)}</td><td class="cn">${esc(l.no)}</td><td class="fb wrap">${esc(l.fabric||'—')}</td><td class="wrap">${l.program}</td><td class="dc">${l.dia.map(esc).join('<br>')}</td><td class="n">${l.rolls?l.rolls+'<span class="tk">rl</span>':''}</td><td class="n">${f2(l.kg)}<span class="tk">kg</span></td><td class="n">${l.rate}<span class="tk">tk</span></td><td class="n am">${fm2(l.amt)}<span class="tk">tk</span></td></tr>`).join('')}
