@@ -1090,13 +1090,21 @@ function qd(k){const t=new Date(),f=ymd;let a='',b='';
   else if(k==='month'){a=f(new Date(t.getFullYear(),t.getMonth(),1));b=f(t)}else if(k==='last'){a=f(new Date(t.getFullYear(),t.getMonth()-1,1));b=f(new Date(t.getFullYear(),t.getMonth(),0))}
   $('fd1').value=a;$('fd2').value=b;QD=k;renderBills()}
 function clearF(){['bq','fd1','fd2','fa1','fa2','fp','ff','fg'].forEach(i=>$(i).value='');$('fs').value='new';QD='';renderBills()}
+/* bill search: a full party name shows only that party; words match from their start, so "rs" no longer matches inside "Jersey". Numbers can still match part-way */
+const sNorm=s=>String(s==null?'':s).toLowerCase().replace(/\s+/g,' ').trim(),WCH=/[\p{L}\p{N}]/u;
+function atWord(h,t){if(/^\d+$/.test(t))return h.includes(t);for(let i=h.indexOf(t);i>=0;i=h.indexOf(t,i+1))if(!i||!WCH.test(h[i-1]))return true;return false}
+function findBills(list,query,hay){const q=sNorm(query);if(!q)return list;
+  const names=[...new Set(list.map(b=>sNorm(b.party)))];let p=names.filter(n=>n===q);
+  if(!p.length&&q.includes(' '))p=names.filter(n=>atWord(n,q));
+  if(p.length)return list.filter(b=>p.includes(sNorm(b.party)));
+  const t=q.split(' ');return list.filter(b=>{const h=sNorm(hay(b));return t.every(x=>atWord(h,x))})}
 function renderBills(){
   if(BLOAD){$('bl').innerHTML=SKB;return}
   const all=Object.values(B.bills),opt=(id,v,ph)=>{const e=$(id),c=e.value;e.innerHTML='<option value="">'+ph+'</option>'+[...new Map(v.filter(Boolean).map(x=>[id==='ff'?nm(x):x,x])).values()].sort((a,b)=>a.localeCompare(b)).map(x=>`<option>${esc(x)}</option>`).join('');e.value=c;if(e.selectedIndex<0)e.selectedIndex=0};
   opt('fp',all.map(b=>b.party),'All parties');const byP=all.filter(b=>!$('fp').value||b.party===$('fp').value);opt('ff',byP.flatMap(b=>arr(b.lines).map(l=>l.fabric)),'All fabric types');const ffv=$('ff').value,byF=byP.filter(b=>!ffv||arr(b.lines).some(l=>nm(l.fabric)===nm(ffv)));opt('fg',byF.flatMap(b=>arr(b.lines).filter(l=>!ffv||nm(l.fabric)===nm(ffv)).map(l=>l.program).concat(ffv?[]:b.prog)),'All programs');syncPk();
-  const q=($('bq').value||'').toLowerCase().split(/\s+/).filter(Boolean),fp=$('fp').value,ff=$('ff').value,fg=$('fg').value,d1=$('fd1').value,d2=$('fd2').value,a1=+$('fa1').value||0,a2=+$('fa2').value||0;
+  const fp=$('fp').value,ff=$('ff').value,fg=$('fg').value,d1=$('fd1').value,d2=$('fd2').value,a1=+$('fa1').value||0,a2=+$('fa2').value||0;
   const hay=b=>[b.no,b.party,b.prog,b.date,String(b.date).split('-').reverse().join('/'),dm(b.date),b.total,fmt(b.total),b.kg,b.rolls,b.remarks,...arr(b.lines).flatMap(l=>[l.no,l.fabric,l.color,l.program,l.dk,l.gsm,l.date,l.rate,l.amt])].join(' ').toLowerCase();   // universal: everything on a bill is searchable
-  const a=all.filter(b=>{const L=arr(b.lines);return(!fp||b.party===fp)&&(!ff||L.some(l=>nm(l.fabric)===nm(ff)))&&(!fg||b.prog===fg||L.some(l=>l.program===fg))&&(!d1||b.date>=d1)&&(!d2||b.date<=d2)&&(!a1||b.total>=a1)&&(!a2||b.total<=a2)&&(!q.length||(h=>q.every(t=>h.includes(t)))(hay(b)))});
+  const a=findBills(all,$('bq').value,hay).filter(b=>{const L=arr(b.lines);return(!fp||b.party===fp)&&(!ff||L.some(l=>nm(l.fabric)===nm(ff)))&&(!fg||b.prog===fg||L.some(l=>l.program===fg))&&(!d1||b.date>=d1)&&(!d2||b.date<=d2)&&(!a1||b.total>=a1)&&(!a2||b.total<=a2)});
   const so=$('fs').value;a.sort((x,y)=>so==='old'?(x.created||0)-(y.created||0):so==='hi'?byCur(curB(x),curB(y))||y.total-x.total:so==='lo'?byCur(curB(x),curB(y))||x.total-y.total:so==='no'?String(x.no).localeCompare(String(y.no),undefined,{numeric:true}):(y.created||0)-(x.created||0));
   const fc=[fp,ff,fg,d1||d2,a1||a2].filter(Boolean).length;$('fcnt').textContent=fc?'· '+fc+' active':'';
   $('qc').innerHTML=[['','All time'],['today','Today'],['yest','Yesterday'],['week','This week'],['month','This month'],['last','Last month']].map(([k,t])=>`<button class="chip${QD===k?' on':''}" onclick="qd('${k}')">${t}</button>`).join('');
@@ -1370,7 +1378,7 @@ const closeCmd=()=>{$('cmd').hidden=true};
 function cmdDraw(){const q=$('cmdq').value.toLowerCase().split(/\s+/).filter(Boolean),hit=s=>q.every(t=>s.toLowerCase().includes(t));
   const acts=[['New bill',()=>tab(1)],['Home',()=>tab(0)],['All bills',()=>tab(2)],['Reports',()=>tab(4)],['Rates and setup',()=>tab(3)],['Switch light or dark theme',togTheme],['Hide or show amounts',togPriv],['Download backup',backup]].filter(a=>hit(a[0])).map(a=>({t:a[0],s:'Go',f:a[1]}));
   const pend=HP.map((x,i)=>({x,i})).filter(o=>q.length&&hit(o.x.p)).slice(0,5).map(o=>({t:'Bill '+o.x.p,s:o.x.c.size+' pending, '+f2(o.x.k)+' kg',f:()=>quick(o.i)}));
-  const bills=q.length?Object.values(B.bills).filter(b=>hit([b.no,b.party,b.prog,dm(b.date),b.total,...arr(b.lines).flatMap(l=>[l.no,l.fabric,l.program,l.buyer])].join(' '))).sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,8).map(b=>({t:b.no+' — '+b.party,s:money(curB(b),b.total),f:()=>show(b)})):[];
+  const bills=q.length?findBills(Object.values(B.bills),$('cmdq').value,b=>[b.no,b.party,b.prog,dm(b.date),b.total,...arr(b.lines).flatMap(l=>[l.no,l.fabric,l.program,l.buyer])].join(' ')).sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,8).map(b=>({t:b.no+' — '+b.party,s:money(curB(b),b.total),f:()=>show(b)})):[];
   CR=[...pend,...bills,...acts];CI=0;
   $('cmdl').innerHTML=CR.map((r,i)=>`<button class="cr${i?'':' on'}" data-i="${i}"><span>${esc(r.t)}</span><small class="${/^[৳$]/.test(r.s)?'money':''}">${esc(r.s)}</small></button>`).join('')||'<p class="sm" style="padding:8px 12px">Nothing matches. Try a bill number, party or challan number.</p>'}
 const cmdRun=i=>{const r=CR[i];if(!r)return;closeCmd();r.f()};
