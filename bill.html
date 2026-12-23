@@ -498,6 +498,8 @@ html[data-theme=dark] .att.warn .ai,html[data-theme=dark] .mdi{background:#3b2a0
 .pg .bg .clr{white-space:normal;max-width:190px;overflow-wrap:anywhere;font-size:7.5px;line-height:1.15;font-weight:500}
 /* Challan No and Program (program / card / buyer lines) in bold */
 .pg .bg td.cn,.pg .bg td.cn *,.pg .bg .pn{font-weight:800!important}
+/* dollar figure inside a Home card stays in the text line */
+.kpi em span{position:static;font-size:inherit;opacity:1}
 </style></head><body class="first ld">
 <div id="app">
 <header><button type="button" class="hb0" onclick="goBackToFabric()" title="Back to Fabric Count" aria-label="Back to Fabric Count"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><img id="hlogo" alt=""><div class="ht"><b>KC Billing</b><span id="st">Loading…</span></div><button onclick="openCmd()" title="Search everything (Ctrl+K)" aria-label="Search everything"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button id="bpriv" onclick="togPriv()" title="Hide amounts" aria-label="Hide amounts" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.500 12 18.5 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button><button id="bthm" onclick="togTheme()" title="Switch light or dark" aria-label="Switch light or dark theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg></button><button onclick="load(true)" title="Reload" aria-label="Reload"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 3.500v4h-4"/></svg></button><div id="ldbar"></div></header>
@@ -546,11 +548,12 @@ if(_h&&_h.kp&&_h.ch&&_h.pp&&_h.rb){
 <div class="row"><div><label>Party</label><select id="fp" hidden onchange="renderBills()"></select><button type="button" class="pk" id="pk_fp" onclick="openPk('fp')"></button></div><div><label>Sort by</label><select id="fs" onchange="renderBills()"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="hi">Highest amount</option><option value="lo">Lowest amount</option><option value="no">Bill no.</option></select></div></div>
 <div class="row"><div><label>Fabric type</label><select id="ff" onchange="renderBills()"></select></div><div><label>Program</label><select id="fg" onchange="renderBills()"></select></div></div>
 <div class="row"><div><label>From date</label><input type="date" id="fd1" onchange="QD='x';renderBills()"></div><div><label>To date</label><input type="date" id="fd2" onchange="QD='x';renderBills()"></div></div>
-<div class="row"><div><label>Min amount ৳</label><input id="fa1" type="number" inputmode="decimal" oninput="renderBills()"></div><div><label>Max amount ৳</label><input id="fa2" type="number" inputmode="decimal" oninput="renderBills()"></div></div>
+<div class="row"><div><label>Min amount</label><input id="fa1" type="number" inputmode="decimal" oninput="renderBills()"></div><div><label>Max amount</label><input id="fa2" type="number" inputmode="decimal" oninput="renderBills()"></div></div>
 <button onclick="clearF()" style="width:100%;margin-top:10px">Clear all filters</button></details>
 <div id="af" class="chips"></div><div id="bsm" class="bsm"></div><label class="selr"><input type="checkbox" id="selall" onchange="pickAll(this.checked)"> Select all shown bills</label><div id="bl"></div><button onclick="exportCSV()" style="width:100%;margin-top:6px"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg> Export shown bills (CSV for Excel)</button></section>
 <section id="p4" hidden>
 <div class="chips" id="rpc"></div>
+<div class="chips" id="rpcur" hidden></div>
 <div class="row" id="rpd" hidden style="margin-bottom:12px"><div><label>From date</label><input type="date" id="r1" onchange="renderReport()"></div><div><label>To date</label><input type="date" id="r2" onchange="renderReport()"></div></div>
 <div class="kpis" id="rpk"></div>
 <h3>Month by month</h3><div class="card" id="rpm"></div>
@@ -558,8 +561,11 @@ if(_h&&_h.kp&&_h.ch&&_h.pp&&_h.rb){
 <h3>By fabric type</h3><div class="card" id="rpf"></div>
 <button style="width:100%" onclick="reportCSV()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg> Export these bills (CSV for Excel)</button></section>
 <section id="p3" hidden>
+<div class="card"><b>Dollar parties</b><div class="sm">These parties are billed in US $. Everyone else stays in taka. Their rates are $ per kg, saved apart from taka rates. Bills already saved do not change.</div>
+<label>Party</label><select id="du" hidden></select><button type="button" class="pk" id="pk_du" onclick="openPk('du')"></button>
+<button class="pri" onclick="addUsd()">Bill this party in dollars</button><div id="ul" style="margin-top:6px"></div></div>
 <div class="card"><b>Knitting rate per kg</b><div class="sm">Fabric type → party → dia. Leave Dia empty for a rate that covers every dia of that fabric. A rate you type on a bill is remembered here automatically.</div>
-<label>Fabric type</label><input id="rf" list="dlf"><label>Party</label><select id="rp" hidden></select><button type="button" class="pk" id="pk_rp" onclick="openPk('rp')"></button><div class="row"><div><label>Dia / Gauge</label><input id="rd" placeholder="36/18g"></div><div><label>Rate / kg</label><input id="rv" type="number" step="any" inputmode="decimal"></div></div>
+<label>Fabric type</label><input id="rf" list="dlf"><label>Party</label><select id="rp" hidden></select><button type="button" class="pk" id="pk_rp" onclick="openPk('rp')"></button><div class="row"><div><label>Dia / Gauge</label><input id="rd" placeholder="36/18g"></div><div><label id="rvl">Rate / kg</label><input id="rv" type="number" step="any" inputmode="decimal"></div></div>
 <button class="pri" onclick="addRate()">Save rate</button><input id="rq" placeholder="Search fabric or party" oninput="renderRates()" style="margin-top:10px"><div id="rl" style="margin-top:6px"></div></div>
 <div class="card" id="setc"><b>Bill header &amp; numbering</b>
 <label>Company name</label><input id="sn"><label>Address</label><input id="sa"><div class="row"><div><label>Phone</label><input id="sp"></div><div><label>Email</label><input id="se"></div></div>
@@ -598,7 +604,7 @@ const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const pd=s=>{const[y,m,d]=s.split('-');return new Date(+y,m-1,+d)};
 const dm=s=>pd(s).toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
 const toast=(t,act,fn)=>{const e=$('toast');e.textContent=t;if(act){const b=document.createElement('button');b.textContent=act;b.onclick=()=>{e.hidden=true;fn()};e.appendChild(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,act?9000:Math.max(2500,t.length*55))};
-let SES=[],PROF=[],GR=[],SM={},rows=[],lines=[],mode='s',dirty=false,B=Object.assign({bills:{},rates:{},set:{},next:0,buyers:{},holds:{},paddr:{}},LS('kcb_b')||{});
+let SES=[],PROF=[],GR=[],SM={},rows=[],lines=[],mode='s',dirty=false,B=Object.assign({bills:{},rates:{},set:{},next:0,buyers:{},holds:{},paddr:{},usd:{}},LS('kcb_b')||{});
 /* loading state: placeholders show until there is something real (cached or live) to draw — never a false "0 pending" */
 let LOADING=true,BLOAD=!(B.next||Object.keys(B.bills).length||Object.keys(B.rates).length),HOMEDIRTY=false;
 const busy=()=>LOADING||BLOAD;
@@ -695,7 +701,7 @@ function buildRows(){
 function fillParties(){
   const mk=a=>{const m=new Map();a.forEach(p=>{p=String(p||'').trim();if(p&&!m.has(p.toLowerCase()))m.set(p.toLowerCase(),p)});return '<option value="">Select party…</option>'+[...m.values()].sort((a,b)=>a.localeCompare(b)).map(p=>`<option>${esc(p)}</option>`).join('')};
   const hp=mk(rows.map(r=>r.party)),hr=mk(rows.map(r=>r.party).concat(PROF.map(p=>p.party)));
-  [['party',hp],['rp',hr]].forEach(([i,x])=>{const v=$(i).value;$(i).innerHTML=x;$(i).value=v});syncPk();
+  [['party',hp],['rp',hr],['du',hr]].forEach(([i,x])=>{const v=$(i).value;$(i).innerHTML=x;$(i).value=v});syncPk();
   const dl=a=>[...new Set(a.filter(Boolean))].sort().map(p=>`<option>${esc(p)}</option>`).join('');
   $('dl').innerHTML=dl(PROF.map(p=>String(p.program||'').trim()));$('dlf').innerHTML=dl(PROF.map(p=>String(p.fabricType||'').trim()));
 }
@@ -703,12 +709,19 @@ function fillParties(){
 /* ── Billed-once rule · session picker · find ── */
 const rkey=(f,p,d)=>enc(String(f||'').trim()+'|'+p+'|'+(d||''));
 const nm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+/* currency: parties listed in B.usd are billed in US dollars, everyone else in taka. A saved bill keeps its own currency (b.cur) for ever */
+const curOf=party=>(B.usd||{})[enc(nm(party))]?'USD':'BDT',curB=b=>b&&b.cur==='USD'?'USD':'BDT',sym=c=>c==='USD'?'$':'৳';
+const money=(c,n)=>c==='USD'?'$'+f2(n):'৳'+fmt(n);
+const totalOf=(c,a)=>c==='USD'?sumA(a):pay(a);   // taka drops paisa; dollars keep cents
+const both=(t,u)=>[t||!u?'৳'+fmt(t):'',u?'$'+f2(u):''].filter(Boolean).join(' + ');   // the two currencies are never added together
+const billSum=(list,c)=>sumA(list.filter(b=>curB(b)===c).map(b=>b.total)),billSums=list=>both(billSum(list,'BDT'),billSum(list,'USD'));
+const byCur=(a,b)=>(a==='USD')-(b==='USD');
 const spec=dk=>{const m=String(dk||'').match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+)\s*g?(?![\w.])/i);return m?m[1]+'/'+m[2]+'g':nm(dk)};
 const pickRate=p=>{if(!p.length)return '';const top=p.reduce((x,r)=>(r.at||0)>(x.at||0)?r:x);   // newest wins; old undated rates that disagree: blank
   return top.at||new Set(p.map(r=>+r.rate)).size===1?top.rate:''};
-const rateOf=(party,fabric,dk)=>{const c=Object.values(B.rates).filter(r=>r&&nm(r.party)===nm(party)&&nm(r.fabric)===nm(fabric)),d=c.filter(r=>r.dia&&spec(r.dia)===spec(dk));
+const rateOf=(party,fabric,dk)=>{const c=Object.values(B.rates).filter(r=>r&&nm(r.party)===nm(party)&&nm(r.fabric)===nm(fabric)&&curB(r)===curOf(party)),d=c.filter(r=>r.dia&&spec(r.dia)===spec(dk));
   return d.length?pickRate(d):pickRate(c.filter(r=>!r.dia))};   // never borrows from another dia or gauge
-function saveRate(f,party,dk,rate){rate=+rate;dk=spec(dk);if(!(rate>0)||!party)return;f=String(f||'').trim();const k=rkey(f,party,dk),r={fabric:f,party,dia:dk||'',rate,at:Date.now()};B.rates[k]=r;db.ref(P+'frates/'+k).set(r);LS('kcb_b',B)}
+function saveRate(f,party,dk,rate){rate=+rate;dk=spec(dk);if(!(rate>0)||!party)return;f=String(f||'').trim();const U=curOf(party)==='USD',k=rkey(f,party,dk)+(U?'%7Cusd':''),r={fabric:f,party,dia:dk||'',rate,at:Date.now()};if(U)r.cur='USD';B.rates[k]=r;db.ref(P+'frates/'+k).set(r);LS('kcb_b',B)}
 const diaTxt=l=>l.dk?(/^[\d.]+$/.test(l.dk)?l.dk+'"':l.dk):'';
 const fi=l=>[l.program&&'Program: '+l.program,diaTxt(l)&&'Dia '+diaTxt(l),l.gsm&&'GSM '+l.gsm,l.style&&'Style '+l.style].filter(Boolean).join(' · ');
 /* custom bills: per party, pick any of Program / Buyer / Color / Challan — each different combination gets its own bill */
@@ -725,6 +738,7 @@ function planBills(ls){const plan=[],by=splitBy();
     (by?splitLines(g,by):[g]).forEach(a=>{const pr=by==='program'&&uniq(a.map(l=>l.program||'')).length===1?a[0].program||'':'';paginate(g[0].party,a,pr).forEach(pg=>plan.push([g[0].party,pg,pr]))})});
   return plan}
 function previewBills(){const ls=lines.filter(l=>l.on&&l.kg>0);if(!ls.length)return toast('Tick at least one challan');
+  if(ls.some(l=>l.cur!==curOf(l.party))){render();return toast('A party\'s currency was changed. Check the rates.')}
   const bm=billedMap(),bad=ls.filter(l=>lineBilled(bm,l.party,l));if(bad.length)return toast('Already billed: '+uniq(bad.map(l=>l.no+' in '+lineBilled(bm,l.party,l))).join(', '));
   showBills(planBills(ls).map(([party,pg,pr])=>mkBill('PREVIEW',party,pg,pr)),true)}
 function remember(i){const l=lines[i];if($('rem').checked&&l)saveRate(l.fabric,l.party,l.dk,l.rate)}
@@ -770,25 +784,26 @@ function holdSave(){const a=holdPicked();if(!a.length)return;B.holds=B.holds||{}
 function selAll(){SHOWN.forEach(i=>SEL.add(i));renderSess()}
 function renderHome(){
   if(SNAP&&busy())return;   // saved picture stays on screen until the live data is in — no placeholders, no redraw
-  const bm=billedMap(),seen=new Set(),PP={},HD={},L=Object.values(B.bills),mo=ymd(new Date()).slice(0,7),rc=new Map(),rt=r=>{const k=r.party+'|'+r.fabric+'|'+r.dk;if(!rc.has(k))rc.set(k,+rateOf(r.party,r.fabric,r.dk)||0);return rc.get(k)};let pc=0,pk=0,pa=0;
+  const bm=billedMap(),seen=new Set(),PP={},HD={},L=Object.values(B.bills),mo=ymd(new Date()).slice(0,7),rc=new Map(),rt=r=>{const k=r.party+'|'+r.fabric+'|'+r.dk;if(!rc.has(k))rc.set(k,+rateOf(r.party,r.fabric,r.dk)||0);return rc.get(k)};let pc=0,pk=0,pa=0,pu=0;
   rows.forEach(r=>{if(seen.has(r.rk))return;seen.add(r.rk);if(bm.has(r.rk)||bm.has(r.party.toLowerCase()+'|'+r.date+'|'+nz(r.no)))return;
     const k=r.party.toLowerCase(),G=isHeld(r)?HD:PP,x=G[k]||(G[k]={p:r.party,c:new Set(),k:0,a:0,list:new Map()}),ck=r.date+'|'+nz(r.no),v=r.kg*rt(r);x.c.add(ck);x.k+=r.kg;x.a+=v;
     const c=x.list.get(ck)||{date:r.date,no:r.no,ts:r.ts,k:0,f:new Set()};c.k+=r.kg;c.f.add(r.fabric);x.list.set(ck,c)});
   HH=Object.values(HD).sort((a,b)=>b.k-a.k);const hc=HH.reduce((a,x)=>a+x.c.size,0);
-  HP=Object.values(PP).sort((a,b)=>b.k-a.k);HP.forEach(x=>{pc+=x.c.size;pk+=x.k;pa+=x.a});
+  HP=Object.values(PP).sort((a,b)=>b.k-a.k);HP.forEach(x=>{pc+=x.c.size;pk+=x.k;curOf(x.p)==='USD'?pu+=x.a:pa+=x.a});
   if(TAB!==0){HOMEDIRTY=true;return}HOMEDIRTY=false;   // totals are ready for the pickers; the cards are only painted while Home is on screen
-  const bt=L.reduce((a,b)=>a+b.total,0),mt=L.filter(b=>String(b.date).slice(0,7)===mo).reduce((a,b)=>a+b.total,0);
-  $('kp').innerHTML=[['Waiting to be billed',f2(pk)+' kg',pc+' challan'+(pc===1?'':'s')+' from '+HP.length+(HP.length===1?' party':' parties')+(hc?', '+hc+' on hold':'')],['Pending value (est.)','৳'+fmt(pa),'from saved rates'],['Billed this month','৳'+fmt(mt),L.length+' bills in total'],['Total billed','৳'+fmt(bt),f2(L.reduce((a,b)=>a+b.kg,0))+' kg']].map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b><em>${k[2]}</em></div>`).join('');
+  const ML=L.filter(b=>String(b.date).slice(0,7)===mo),bt=billSum(L,'BDT'),mt=billSum(ML,'BDT'),bu=billSum(L,'USD'),mu=billSum(ML,'USD'),pl=v=>v?' · <span class="money">+ $'+f2(v)+'</span>':'';
+  $('kp').innerHTML=[['Waiting to be billed',f2(pk)+' kg',pc+' challan'+(pc===1?'':'s')+' from '+HP.length+(HP.length===1?' party':' parties')+(hc?', '+hc+' on hold':'')],['Pending value (est.)','৳'+fmt(pa),'from saved rates'+pl(pu)],['Billed this month','৳'+fmt(mt),L.length+' bills in total'+pl(mu)],['Total billed','৳'+fmt(bt),f2(L.reduce((a,b)=>a+b.kg,0))+' kg'+pl(bu)]].map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b><em>${k[2]}</em></div>`).join('');
   {const q=$('ppq').value.toLowerCase().trim(),so=$('pps').value,old=x=>Math.min(...[...x.list.values()].map(c=>c.ts||Date.now())),
-    view=HP.map((x,i)=>({x,i,t:old(x)})).filter(o=>!q||o.x.p.toLowerCase().includes(q)).sort((a,b)=>so==='val'?b.x.a-a.x.a:so==='old'?a.t-b.t:so==='az'?a.x.p.localeCompare(b.x.p):b.x.k-a.x.k);
+    view=HP.map((x,i)=>({x,i,t:old(x)})).filter(o=>!q||o.x.p.toLowerCase().includes(q)).sort((a,b)=>so==='val'?byCur(curOf(a.x.p),curOf(b.x.p))||b.x.a-a.x.a:so==='old'?a.t-b.t:so==='az'?a.x.p.localeCompare(b.x.p):b.x.k-a.x.k);
   $('pp').innerHTML=view.map(({x,i,t})=>{const d=Math.max(0,Math.floor((Date.now()-t)/864e5));
-    return `<div class="card pi"><div style="min-width:0"><b>${esc(x.p)}</b><div class="sm">${x.c.size} challans · ${f2(x.k)} kg${x.a?' · <span class="money">≈৳'+fmt(x.a)+'</span>':''}</div><span class="age ${d>=60?'old':d>=30?'late':''}">${d?'Oldest waiting '+d+' day'+(d>1?'s':''):'From today'}</span></div><span class="pib"><button class="go" onclick="quick(${i})">Bill now →</button><button class="mini" onclick="holdOpen(${i},false)">Hold</button></span></div>`}).join('')||`<p class="sm">${!SES.length?'Waiting for the connection — no data is saved on this phone yet.':q&&HP.length?'No pending party matches that name.':hc?'Nothing pending apart from the challans on hold.':'Nothing pending — every app challan is billed.'}</p>`}
+    return `<div class="card pi"><div style="min-width:0"><b>${esc(x.p)}</b><div class="sm">${x.c.size} challans · ${f2(x.k)} kg${x.a?' · <span class="money">≈'+money(curOf(x.p),x.a)+'</span>':''}</div><span class="age ${d>=60?'old':d>=30?'late':''}">${d?'Oldest waiting '+d+' day'+(d>1?'s':''):'From today'}</span></div><span class="pib"><button class="go" onclick="quick(${i})">Bill now →</button><button class="mini" onclick="holdOpen(${i},false)">Hold</button></span></div>`}).join('')||`<p class="sm">${!SES.length?'Waiting for the connection — no data is saved on this phone yet.':q&&HP.length?'No pending party matches that name.':hc?'Nothing pending apart from the challans on hold.':'Nothing pending — every app challan is billed.'}</p>`}
   $('hh').hidden=!hc;$('hhn').textContent=hc+' challan'+(hc>1?'s':'')+' · '+f2(HH.reduce((a,x)=>a+x.k,0))+' kg';
-  $('hhl').innerHTML=HH.map((x,i)=>`<div class="card pi"><div style="min-width:0"><b>${esc(x.p)}</b><div class="sm">${x.c.size} challans · ${f2(x.k)} kg${x.a?' · ≈৳'+fmt(x.a):''}</div></div><button class="mini" onclick="holdOpen(${i},true)">Bring back</button></div>`).join('');
+  $('hhl').innerHTML=HH.map((x,i)=>`<div class="card pi"><div style="min-width:0"><b>${esc(x.p)}</b><div class="sm">${x.c.size} challans · ${f2(x.k)} kg${x.a?' · <span class="money">≈'+money(curOf(x.p),x.a)+'</span>':''}</div></div><button class="mini" onclick="holdOpen(${i},true)">Bring back</button></div>`).join('');
   const mm=[];for(let i=5;i>=0;i--){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);mm.push(ymd(d).slice(0,7))}
-  const tv=mm.map(m=>L.filter(b=>String(b.date).slice(0,7)===m).reduce((a,b)=>a+b.total,0)),mx=Math.max(...tv,1);
-  $('ch').innerHTML=`<div class="bars">${mm.map((m,i)=>`<div><b>${tv[i]?(tv[i]>=1e5?(tv[i]/1e5).toFixed(1)+'L':fmt(tv[i]/1e3)+'k'):''}</b><i style="height:${Math.max(3,Math.round(tv[i]/mx*96))}px"></i><span>${new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('en-GB',{month:'short'})}</span></div>`).join('')}</div>`;
-  $('rb').innerHTML=L.sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,5).map(b=>{return `<div class="card pi" data-v="${enc(b.no)}" style="cursor:pointer;padding:10px 14px"><div style="min-width:0"><b>${esc(b.no)}</b><div class="sm">${esc(b.party)} · ${esc(b.date)}</div></div><b>৳${fmt(b.total)}</b></div>`}).join('')||'<p class="sm">No bills yet — make your first one from New Bill.</p>';
+  const inM=m=>L.filter(b=>String(b.date).slice(0,7)===m),tv=mm.map(m=>billSum(inM(m),'BDT')),mx=Math.max(...tv,1),mon=m=>new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('en-GB',{month:'short'}),
+    dn=mm.map(m=>[m,billSum(inM(m),'USD')]).filter(x=>x[1]).map(x=>mon(x[0])+' $'+f2(x[1]));
+  $('ch').innerHTML=`<div class="bars">${mm.map((m,i)=>`<div><b>${tv[i]?(tv[i]>=1e5?(tv[i]/1e5).toFixed(1)+'L':fmt(tv[i]/1e3)+'k'):''}</b><i style="height:${Math.max(3,Math.round(tv[i]/mx*96))}px"></i><span>${new Date(+m.slice(0,4),+m.slice(5)-1,1).toLocaleDateString('en-GB',{month:'short'})}</span></div>`).join('')}</div>`+(dn.length?`<p class="sm">Bars are taka only. Dollar bills: <span class="money">${dn.join(', ')}</span></p>`:'');
+  $('rb').innerHTML=L.sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,5).map(b=>{return `<div class="card pi" data-v="${enc(b.no)}" style="cursor:pointer;padding:10px 14px"><div style="min-width:0"><b>${esc(b.no)}</b><div class="sm">${esc(b.party)} · ${esc(b.date)}</div></div><b class="money">${money(curB(b),b.total)}</b></div>`}).join('')||'<p class="sm">No bills yet — make your first one from New Bill.</p>';
   markLoading();
   if(!busy()){if(SNAP){SNAP=false;$('p0').classList.remove('snap')}saveHome()}
 }
@@ -855,10 +870,10 @@ async function downloadPDF(){
   }catch(e){console.error(e);toast('Could not create the PDF ('+(e&&e.message||'error')+') — try Print PDF instead')}
   finally{btn.disabled=false;btn.innerHTML=old}
 }
-function shareBills(){const t=CUR.map(b=>`${B.set.name||'KNIT CONCERN'} — Invoice ${b.no}\n${b.party}${b.prog?' ('+b.prog+')':''}\nInvoice date: ${dm(b.date)}\nKG ${f2(b.kg)} · Total ৳${fmt(b.total)}\n${words(b.total)}${b.remarks?'\nRemarks: '+b.remarks:''}`).join('\n\n');
+function shareBills(){const t=CUR.map(b=>`${B.set.name||'KNIT CONCERN'} — Invoice ${b.no}\n${b.party}${b.prog?' ('+b.prog+')':''}\nInvoice date: ${dm(b.date)}\nKG ${f2(b.kg)} · Total ${money(curB(b),b.total)}\n${words(b.total,curB(b))}${b.remarks?'\nRemarks: '+b.remarks:''}`).join('\n\n');
   navigator.share?navigator.share({text:t}).catch(()=>{}):window.open('https://wa.me/?text='+encodeURIComponent(t))}
-function exportCSV(only){const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"',o=[['Bill','Invoice date','Party','Challan date','Challan','Fabric','Color','Program','Dia','GSM','Roll','KG','Rate','Amount','Bill total','Remarks']];
-  (Array.isArray(only)?only:Object.values(B.bills)).slice().sort((a,b)=>(a.created||0)-(b.created||0)).forEach(b=>arr(b.lines).forEach(l=>o.push([b.no,b.date,b.party,l.date,l.no,l.fabric,lineColor(l),l.program,diaTxt(l),l.gsm,l.rolls,l.kg,l.rate,l.amt,b.total,b.remarks])));
+function exportCSV(only){const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"',o=[['Bill','Invoice date','Party','Challan date','Challan','Fabric','Color','Program','Dia','GSM','Roll','KG','Rate','Amount','Bill total','Remarks','Currency']];
+  (Array.isArray(only)?only:Object.values(B.bills)).slice().sort((a,b)=>(a.created||0)-(b.created||0)).forEach(b=>arr(b.lines).forEach(l=>o.push([b.no,b.date,b.party,l.date,l.no,l.fabric,lineColor(l),l.program,diaTxt(l),l.gsm,l.rolls,l.kg,l.rate,l.amt,b.total,b.remarks,curB(b)])));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+o.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='kc-bills.csv';a.click()}
 function toggleSel(id){const S=SM[id];if(!S)return;const bm=billedMap();if(S.rk.length&&S.rk.every(k=>bm.has(k)))return toast('This session is already fully billed');
   id=String(id);SEL.has(id)?SEL.delete(id):SEL.add(id);renderSess()}
@@ -923,23 +938,24 @@ function commit1(i){const a=same(i),v=a[0].rate,keys=new Set(a.filter(l=>nm(l.fa
 function togC(i,on){same(i).forEach(l=>l.on=on);$('rt'+i).closest('tr').classList.toggle('off',!on);tot()}
 function delC(i){const k=ckey(lines[i]);for(let j=lines.length-1;j>=0;j--)if(ckey(lines[j])===k&&lines[j].manual)lines.splice(j,1);render()}
 function render(){
+  lines.forEach(l=>{const c=curOf(l.party);if(l.cur===c)return;if(l.cur||c==='USD'){l.rate=rateOf(l.party,l.fabric,l.dk);l.typed=false;l.clash=''}l.cur=c});   // a taka figure is never carried over as dollars
   fillRates();
   let cur=null,gi=-1;
   $('tb').innerHTML='<tr class="eh"><th class="c-ck"></th><th class="c-dt">Date</th><th class="c-no">Challan</th><th class="c-fp">Fabric / Program</th><th class="c-rl">Roll</th><th class="c-kg">KG</th><th class="c-rt">Rate/kg</th><th class="c-am">Amount</th><th class="c-x"></th></tr>'+
   challans().map(ix=>{const i=ix[0],a=ix.map(j=>lines[j]),l=a[0],pk=l.party.toLowerCase();let ph='';
-    if(pk!==cur){cur=pk;gi++;GK[gi]=pk;ph=`<tr class="ph"><td colspan="9"><span class="phn">${avHTML(l.party)}<b>${esc(l.party)}</b></span><span class="sm" id="pg${gi}"></span></td></tr>`}
+    if(pk!==cur){cur=pk;gi++;GK[gi]=pk;ph=`<tr class="ph"><td colspan="9"><span class="phn">${avHTML(l.party)}<b>${esc(l.party)}</b>${curOf(l.party)==='USD'?'<span class="grp">$ USD</span>':''}</span><span class="sm" id="pg${gi}"></span></td></tr>`}
     a.forEach(x=>x.gi=gi);const on=a.some(x=>x.on),pr=progTxt(a.map(x=>x.program)),sz=sizeTxt(a);
-    return ph+`<tr class="r ${on?'':'off'}"><td class="c-ck"><input type="checkbox" ${on?'checked':''} onchange="togC(${i},this.checked)"></td><td class="c-dt">${esc(l.date)}</td><td class="c-no"><b>${esc(l.no)}</b></td><td class="c-fp"><b>${esc(uniq(a.map(x=>x.fabric)).join(', ')||'—')}</b><div class="sm">${esc([pr&&'Program: '+pr,sz&&'Dia / GSM '+sz,uniq(a.map(x=>x.color)).length&&'Color: '+uniq(a.map(x=>x.color)).join(', ')].filter(Boolean).join(' · '))}</div><input id="by${i}" class="by" placeholder="Buyer name" value="${esc((a.find(x=>x.buyer)||{}).buyer||'')}" oninput="setBuyer(${i},this.value)" onchange="commitBuyer(${i})"></td><td class="c-rl" data-l="Roll">${a.reduce((t,x)=>t+(+x.rl||0),0)}</td><td class="c-kg" data-l="KG">${f2(a.reduce((t,x)=>t+x.kg,0))}</td><td class="c-rt" data-l="Rate / kg"><input id="rt${i}" placeholder="${l.clash||''}" class="rt ${l.rate?'':'miss'}" type="number" step="any" inputmode="decimal" value="${l.rate||''}" oninput="setRate1(${i},this.value)" onchange="commit1(${i})"></td><td class="n c-am" data-l="Amount" id="a${i}"></td><td class="c-x">${a.every(x=>x.manual)?`<a onclick="delC(${i})">✕</a>`:''}</td></tr>`}).join('')+
+    return ph+`<tr class="r ${on?'':'off'}"><td class="c-ck"><input type="checkbox" ${on?'checked':''} onchange="togC(${i},this.checked)"></td><td class="c-dt">${esc(l.date)}</td><td class="c-no"><b>${esc(l.no)}</b></td><td class="c-fp"><b>${esc(uniq(a.map(x=>x.fabric)).join(', ')||'—')}</b><div class="sm">${esc([pr&&'Program: '+pr,sz&&'Dia / GSM '+sz,uniq(a.map(x=>x.color)).length&&'Color: '+uniq(a.map(x=>x.color)).join(', ')].filter(Boolean).join(' · '))}</div><input id="by${i}" class="by" placeholder="Buyer name" value="${esc((a.find(x=>x.buyer)||{}).buyer||'')}" oninput="setBuyer(${i},this.value)" onchange="commitBuyer(${i})"></td><td class="c-rl" data-l="Roll">${a.reduce((t,x)=>t+(+x.rl||0),0)}</td><td class="c-kg" data-l="KG">${f2(a.reduce((t,x)=>t+x.kg,0))}</td><td class="c-rt" data-l="Rate / kg (${sym(l.cur)})"><input id="rt${i}" placeholder="${l.clash||(l.cur==='USD'?'$ rate':'')}" class="rt ${l.rate?'':'miss'}" type="number" step="any" inputmode="decimal" value="${l.rate||''}" oninput="setRate1(${i},this.value)" onchange="commit1(${i})"></td><td class="n c-am" data-l="Amount" id="a${i}"></td><td class="c-x">${a.every(x=>x.manual)?`<a onclick="delC(${i})">✕</a>`:''}</td></tr>`}).join('')+
   '<tr class="tt"><td class="c-tl">Total</td><td id="tr" data-l="Rolls"></td><td id="tk" data-l="KG"></td><td class="n" id="ta" data-l="Amount"></td></tr>';
   $('res').hidden=false;tot();fabUpd();
   const cl=[...new Set(lines.filter(l=>l.clash).map(l=>l.no))];if(cl.length)toast('Type one rate for challan '+cl.join(', ')+' — saved rates differ');
 }
-function tot(){let r=0,k=0,a=0,c=0;const g={};
+function tot(){let r=0,k=0,a=0,u=0,c=0;const g={};
   document.querySelectorAll('[id^="pg"]').forEach(e=>e.textContent='');
   challans().forEach(ix=>{let sum=0;ix.forEach(i=>{const l=lines[i],x=amt2(l.kg,l.rate);sum+=x;if(l.on){r+=l.rl;k+=l.kg;const q=g[l.gi]||(g[l.gi]={n:new Set(),k:0,x:[],ls:[],d:new Set()});q.n.add(ckey(l));q.k+=l.kg;q.x.push(x);q.ls.push(l);q.d.add(l.date)}});
-    const e=$('a'+ix[0]);if(e)e.textContent=sum?fm2(sum):'—';if(ix.some(i=>lines[i].on))c++});
-  Object.keys(g).forEach(i=>{const by=splitBy(),parts=by?splitLines(g[i].ls,by):null;g[i].a=parts?parts.reduce((t,v)=>t+pay(v.map(l=>amt2(l.kg,l.rate))),0):pay(g[i].x);a+=g[i].a;const e=$('pg'+i);if(e)e.textContent=`${g[i].n.size} challans · ${f2(g[i].k)} kg · ৳${fmt(g[i].a)}${g[i].d.size>1?' · '+g[i].d.size+' dates':''}${parts?' · '+parts.length+' separate bill'+(parts.length>1?'s':''):''}`});
-  $('tr').textContent=r;$('tk').textContent=f2(k);$('ta').textContent='৳'+fmt(a);$('sv').innerHTML=`<div><small>CHALLANS</small><b>${c}</b></div><div><small>TOTAL KG</small><b>${f2(k)}</b></div><div><small>AMOUNT</small><b>৳${fmt(a)}</b></div>`}
+    const e=$('a'+ix[0]);if(e)e.textContent=sum?(lines[ix[0]].cur==='USD'?'$'+f2(sum):fm2(sum)):'—';if(ix.some(i=>lines[i].on))c++});
+  Object.keys(g).forEach(i=>{const by=splitBy(),parts=by?splitLines(g[i].ls,by):null,cc=curOf(g[i].ls[0].party);g[i].a=parts?sumA(parts.map(v=>totalOf(cc,v.map(l=>amt2(l.kg,l.rate))))):totalOf(cc,g[i].x);cc==='USD'?u=sumA([u,g[i].a]):a+=g[i].a;const e=$('pg'+i);if(e)e.textContent=`${g[i].n.size} challans · ${f2(g[i].k)} kg · ${money(curOf(g[i].ls[0].party),g[i].a)}${g[i].d.size>1?' · '+g[i].d.size+' dates':''}${parts?' · '+parts.length+' separate bill'+(parts.length>1?'s':''):''}`});
+  $('tr').textContent=r;$('tk').textContent=f2(k);$('ta').textContent=both(a,u);$('sv').innerHTML=`<div><small>CHALLANS</small><b>${c}</b></div><div><small>TOTAL KG</small><b>${f2(k)}</b></div><div><small>AMOUNT</small><b>${both(a,u)}</b></div>`}
 function addManual(){
   const g=i=>$(i).value.trim(),kg=+g('mk'),party=$('party').value;if(!party)return toast('Select the party first');
   if(!g('mn')||!(kg>0))return toast('Challan no. and KG are needed');
@@ -953,7 +969,7 @@ function addManual(){
 const NP='KC-';
 function migDec(){   // one-time: re-price every saved bill with the decimal amounts + paisa-dropped total payable, then mark it (dec:1) so it is never redone
   Object.keys(B.bills).forEach(k=>{const b=B.bills[k],L=arr(b&&b.lines);if(!b||b.dec||!L.length)return;
-    L.forEach(l=>{l.amt=amt2(l.kg,l.rate)});b.total=pay(L.map(l=>l.amt));b.dec=1;
+    L.forEach(l=>{l.amt=amt2(l.kg,l.rate)});b.total=totalOf(curB(b),L.map(l=>l.amt));b.dec=1;
     try{db.ref(P+'bills/'+k).set(b)}catch(e){}})}
 function floorNo(){let top=Math.max(100300,+B.next||0);   // series starts at KC-100300; after the highest KC- number ever used, even if that bill was deleted
   Object.values(B.bills).forEach(b=>{const m=String(b.no).match(/^KC-(\d+)$/i);if(m)top=Math.max(top,+m[1]+1)});return top}
@@ -969,6 +985,7 @@ let saving=false;
 async function saveOnce(){
   showNo();
   const ls=lines.filter(l=>l.on&&l.kg>0),typed=dirty?+$('bno').value.replace(/\D/g,''):0;
+  if(ls.some(l=>l.cur!==curOf(l.party))){render();return toast('A party\'s currency was changed. Check the rates, then save again.')}
   if(!ls.length||(dirty&&!typed))return toast('Bill no. and at least one challan needed');
   if(ls.some(l=>!(+l.rate>0))&&!await ask('Some lines have no rate','Save the bill with those amounts as zero?','Save anyway'))return;
   const bm=billedMap(),bad=ls.filter(l=>lineBilled(bm,l.party,l));   // one challan = one bill, always
@@ -999,12 +1016,16 @@ async function saveBill(){if(saving)return;saving=true;   // a double tap must n
 /* ── Bill view (simple black & white) ── */
 const W1=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],T1=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
 const w2=n=>n<20?W1[n]:T1[n/10|0]+(n%10?' '+W1[n%10]:''),w3=n=>(n>99?W1[n/100|0]+' Hundred'+(n%100?' ':''):'')+(n%100?w2(n%100):'');
-function words(n){n=Math.round(n);if(!n)return 'Zero Taka Only';const p=[],cr=Math.floor(n/1e7),lk=Math.floor(n/1e5)%100,th=Math.floor(n/1e3)%100,h=n%1000;
+function usdWords(v){const c=Math.round(v*100),ct=c%100;let n=Math.floor(c/100);const p=[];
+  [['Billion',1e9],['Million',1e6],['Thousand',1e3]].forEach(([t,d])=>{const q=Math.floor(n/d);if(q){p.push(w3(q)+' '+t);n%=d}});if(n)p.push(w3(n));
+  const d=Math.floor(c/100);return (p.join(' ')||'Zero')+(d===1?' Dollar':' Dollars')+(ct?' and '+w2(ct)+(ct===1?' Cent':' Cents'):'')+' Only'}
+function words(n,cur){if(cur==='USD')return usdWords(n);n=Math.round(n);if(!n)return 'Zero Taka Only';const p=[],cr=Math.floor(n/1e7),lk=Math.floor(n/1e5)%100,th=Math.floor(n/1e3)%100,h=n%1000;
   if(cr)p.push(w3(cr)+' Crore');if(lk)p.push(w2(lk)+' Lakh');if(th)p.push(w2(th)+' Thousand');if(h)p.push(w3(h));return p.join(' ')+' Taka Only'}
 const PH=1010;   // usable page height in px (A4 minus margins, with a safety gap) — a bill never goes past this
 function mkBill(no,party,ls,prog){
   const L=ls.map(l=>({date:l.date,no:l.no,fabric:l.fabric,program:l.program,dk:l.dk||'',gsm:l.gsm||'',buyer:String(l.buyer||'').trim(),color:String(l.color||'').trim(),rolls:l.rl,kg:l.kg,rate:+l.rate||0,amt:amt2(l.kg,l.rate),src:l.src||[]}));
-  return {no,party,prog:prog||'',remarks:$('rmk').value.trim(),date:$('bdt').value||ymd(new Date()),lines:L,rolls:L.reduce((a,l)=>a+l.rolls,0),kg:+L.reduce((a,l)=>a+l.kg,0).toFixed(2),total:pay(L.map(l=>l.amt)),dec:1,created:Date.now()}}
+  const cur=curOf(party);
+  return {no,party,...(cur==='USD'?{cur}:{}),prog:prog||'',remarks:$('rmk').value.trim(),date:$('bdt').value||ymd(new Date()),lines:L,rolls:L.reduce((a,l)=>a+l.rolls,0),kg:+L.reduce((a,l)=>a+l.kg,0).toFixed(2),total:totalOf(cur,L.map(l=>l.amt)),dec:1,created:Date.now()}}
 function paginate(party,ls,prog){   // splits one party's lines into pages by really measuring the sheet; a challan is never split
   const us=[];ls.forEach(l=>{const k=l.date+'|'+nz(l.no),u=us[us.length-1];if(u&&u.k===k)u.a.push(l);else us.push({k,a:[l]})});
   const pages=[];let i=0;
@@ -1034,6 +1055,7 @@ function fitRows(root){fitName(root);const t=root.querySelector('.bg');if(!t)ret
   for(let z=12;z>=10.5&&t.offsetWidth>max;z-=.25)cells.forEach(c=>{c.style.fontSize=(c.tagName==='TH'?Math.min(z-2.5,9):z)+'px';c.style.letterSpacing=c.tagName==='TH'?'0':''});
   if(t.offsetWidth>max){t.classList.add('wr');for(let z=11;z>=8.5&&t.offsetWidth>max;z-=.25)cells.forEach(c=>{if(c.tagName==='TD')c.style.fontSize=z+'px'})}}   // still too wide (long amounts with paisa): keep shrinking until the Amount column is fully inside the page   // very long rows: wrap inside the one row, keep text readable
 function sheetHTML(b){
+  const U=curB(b)==='USD',cash=n=>U?'<span class="tk">$</span>'+f2(n):fm2(n)+'<span class="tk">tk</span>',unit=U?'USD':'Tk';
   const fc=new Map();arr(b.lines).forEach(l=>{const t=String(l.fabric||'').trim().replace(/\s+/g,' ');if(!t)return;const k=nm(t),x=fc.get(k)||new Map();x.set(t,(x.get(t)||0)+1);fc.set(k,x)});   // INTERLOCK = Interlock = interlock: one name, the most used spelling
   const canon=f=>{const x=fc.get(nm(f));return x?[...x].sort((a,c)=>c[1]-a[1])[0][0]:f};
   const S=B.set,L=arr(b.lines).map(l=>({...l,fabric:canon(l.fabric),buyer:l.nobuyer?'':l.buyer||buyerOf(b.party,l.program),color:lineColor(l)})),co=S.name||'KNIT CONCERN',sm=new Map(),R=challanRows(L),ch=R.length;
@@ -1047,11 +1069,11 @@ function sheetHTML(b){
 <div class="bm"><div class="bto"><small>BILL TO</small><b>${esc(b.party)}</b>${paddrOf(b.party)?`<div class="bpa">${esc(paddrOf(b.party))}</div>`:''}<div class="bsub">Description: Knitting charge for grey fabric</div></div>
 <div class="bmeta"><div class="no"><span>Bill No.</span><b>${esc(b.no)}</b></div><div><span>Bill Date</span><b>${dm(b.date)}</b></div>${b.edited?`<div><span>Edited On</span><b>${dtm(b.edited)}</b></div>`:''}${ds.length&&ds[0].getTime()!==ds[e].getTime()?`<div><span>Challan Period</span><b>${rg}</b></div>`:''}</div></div>
 <div class="bst"><div><small>CHALLANS</small><b>${ch}</b></div><div><small>DELIVERY DAYS</small><b>${days}</b></div><div><small>FABRIC TYPES</small><b>${nfab}</b></div><div><small>ROLLS</small><b>${rolls}</b></div><div><small>TOTAL KG</small><b>${f2(b.kg)}</b></div></div>
-<table class="bg"><thead><tr><th>SL</th><th>Date</th><th>Challan No</th><th>Fabric Type</th><th>Program / Buyer</th><th class="dc">Dia / GG</th><th class="n">Roll</th><th class="n">KG</th><th class="n">Rate</th><th class="n">Amount (Tk)</th></tr></thead><tbody>
-${R.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.date)}</td><td class="cn">${esc(l.no)}</td><td class="fb wrap">${esc(l.fabric||'—')}</td><td class="wrap">${l.program}</td><td class="dc">${l.dia.map(esc).join('<br>')}</td><td class="n">${l.rolls?l.rolls+'<span class="tk">rl</span>':''}</td><td class="n">${f2(l.kg)}<span class="tk">kg</span></td><td class="n">${l.rate}<span class="tk">tk</span></td><td class="n am">${fm2(l.amt)}<span class="tk">tk</span></td></tr>`).join('')}
-</tbody><tfoot><tr><td colspan="6">TOTAL</td><td class="n">${b.rolls}<span class="tk">rl</span></td><td class="n">${f2(b.kg)}<span class="tk">kg</span></td><td></td><td class="n">${fm2(sumA(L.map(l=>l.amt)))}<span class="tk">tk</span></td></tr></tfoot></table>
-<div class="bf"><table class="bsum"><thead><tr><th>Fabric summary</th><th class="n">Roll</th><th class="n">KG</th><th class="n">Amount (Tk)</th></tr></thead><tbody>${[...sm].map(([k,x])=>`<tr><td>${esc(k)}</td><td class="n">${x.r}<span class="tk">rl</span></td><td class="n">${f2(x.k)}<span class="tk">kg</span></td><td class="n">${fm2(sumA(x.a))}<span class="tk">tk</span></td></tr>`).join('')}</tbody></table>
-<div class="bpay"><small>TOTAL PAYABLE</small><div class="amt">${fmt(b.total)}<span class="tk">tk</span></div><div class="wd2">${words(b.total)}</div>${S.note?`<div class="nt">${esc(S.note)}</div>`:''}</div></div>${b.remarks?`<div class="brm"><b>Remarks:</b><span>${esc(b.remarks)}</span></div>`:''}</div>
+<table class="bg"><thead><tr><th>SL</th><th>Date</th><th>Challan No</th><th>Fabric Type</th><th>Program / Buyer</th><th class="dc">Dia / GG</th><th class="n">Roll</th><th class="n">KG</th><th class="n">Rate</th><th class="n">Amount (${unit})</th></tr></thead><tbody>
+${R.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.date)}</td><td class="cn">${esc(l.no)}</td><td class="fb wrap">${esc(l.fabric||'—')}</td><td class="wrap">${l.program}</td><td class="dc">${l.dia.map(esc).join('<br>')}</td><td class="n">${l.rolls?l.rolls+'<span class="tk">rl</span>':''}</td><td class="n">${f2(l.kg)}<span class="tk">kg</span></td><td class="n">${U?'<span class="tk">$</span>'+l.rate:l.rate+'<span class="tk">tk</span>'}</td><td class="n am">${cash(l.amt)}</td></tr>`).join('')}
+</tbody><tfoot><tr><td colspan="6">TOTAL</td><td class="n">${b.rolls}<span class="tk">rl</span></td><td class="n">${f2(b.kg)}<span class="tk">kg</span></td><td></td><td class="n">${cash(sumA(L.map(l=>l.amt)))}</td></tr></tfoot></table>
+<div class="bf"><table class="bsum"><thead><tr><th>Fabric summary</th><th class="n">Roll</th><th class="n">KG</th><th class="n">Amount (${unit})</th></tr></thead><tbody>${[...sm].map(([k,x])=>`<tr><td>${esc(k)}</td><td class="n">${x.r}<span class="tk">rl</span></td><td class="n">${f2(x.k)}<span class="tk">kg</span></td><td class="n">${cash(sumA(x.a))}</td></tr>`).join('')}</tbody></table>
+<div class="bpay"><small>TOTAL PAYABLE</small><div class="amt">${U?'$'+f2(b.total):fmt(b.total)+'<span class="tk">tk</span>'}</div><div class="wd2">${words(b.total,curB(b))}</div>${S.note?`<div class="nt">${esc(S.note)}</div>`:''}</div></div>${b.remarks?`<div class="brm"><b>Remarks:</b><span>${esc(b.remarks)}</span></div>`:''}</div>
 <div class="bbt"><div class="bsg"><div>Received By</div><div>Prepared By</div><div>Authorized By</div></div>
 <div class="bfn">Generated ${new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})} · ${esc(b.no)}</div></div>`;
 }
@@ -1075,12 +1097,12 @@ function renderBills(){
   const q=($('bq').value||'').toLowerCase().split(/\s+/).filter(Boolean),fp=$('fp').value,ff=$('ff').value,fg=$('fg').value,d1=$('fd1').value,d2=$('fd2').value,a1=+$('fa1').value||0,a2=+$('fa2').value||0;
   const hay=b=>[b.no,b.party,b.prog,b.date,String(b.date).split('-').reverse().join('/'),dm(b.date),b.total,fmt(b.total),b.kg,b.rolls,b.remarks,...arr(b.lines).flatMap(l=>[l.no,l.fabric,l.color,l.program,l.dk,l.gsm,l.date,l.rate,l.amt])].join(' ').toLowerCase();   // universal: everything on a bill is searchable
   const a=all.filter(b=>{const L=arr(b.lines);return(!fp||b.party===fp)&&(!ff||L.some(l=>nm(l.fabric)===nm(ff)))&&(!fg||b.prog===fg||L.some(l=>l.program===fg))&&(!d1||b.date>=d1)&&(!d2||b.date<=d2)&&(!a1||b.total>=a1)&&(!a2||b.total<=a2)&&(!q.length||(h=>q.every(t=>h.includes(t)))(hay(b)))});
-  const so=$('fs').value;a.sort((x,y)=>so==='old'?(x.created||0)-(y.created||0):so==='hi'?y.total-x.total:so==='lo'?x.total-y.total:so==='no'?String(x.no).localeCompare(String(y.no),undefined,{numeric:true}):(y.created||0)-(x.created||0));
+  const so=$('fs').value;a.sort((x,y)=>so==='old'?(x.created||0)-(y.created||0):so==='hi'?byCur(curB(x),curB(y))||y.total-x.total:so==='lo'?byCur(curB(x),curB(y))||x.total-y.total:so==='no'?String(x.no).localeCompare(String(y.no),undefined,{numeric:true}):(y.created||0)-(x.created||0));
   const fc=[fp,ff,fg,d1||d2,a1||a2].filter(Boolean).length;$('fcnt').textContent=fc?'· '+fc+' active':'';
   $('qc').innerHTML=[['','All time'],['today','Today'],['yest','Yesterday'],['week','This week'],['month','This month'],['last','Last month']].map(([k,t])=>`<button class="chip${QD===k?' on':''}" onclick="qd('${k}')">${t}</button>`).join('');
-  $('bsm').innerHTML=`<div><small>BILLS</small><b>${a.length}</b></div><div><small>TOTAL KG</small><b>${f2(a.reduce((s,b)=>s+b.kg,0))}</b></div><div><small>TOTAL</small><b>৳${fmt(a.reduce((s,b)=>s+b.total,0))}</b></div>`;
+  $('bsm').innerHTML=`<div><small>BILLS</small><b>${a.length}</b></div><div><small>TOTAL KG</small><b>${f2(a.reduce((s,b)=>s+b.kg,0))}</b></div><div><small>TOTAL</small><b>${billSums(a)}</b></div>`;
   $('bl').innerHTML=a.map(b=>{const L=arr(b.lines),fb=[...new Map(L.map(l=>l.fabric).filter(Boolean).map(f=>[nm(f),f])).values()],cn=[...new Set(L.map(l=>l.no))];
-    return `<div class="bc${PICK.has(enc(b.no))?' pick':''}"><div class="bch"><input type="checkbox" class="bck" aria-label="Select bill" ${PICK.has(enc(b.no))?'checked':''} onchange="togPick(this.dataset.k,this.checked)" data-k="${enc(b.no)}">${avHTML(b.party)}<div class="bcn"><b>${esc(b.no)}</b><span>${esc(b.party)}</span></div><div class="bam"><b>${esc(pd(b.date).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))}</b><small><span class="money amt">৳${fmt(b.total)}</span> · ${f2(b.kg)} kg · ${b.rolls||0} rolls</small></div></div>
+    return `<div class="bc${PICK.has(enc(b.no))?' pick':''}"><div class="bch"><input type="checkbox" class="bck" aria-label="Select bill" ${PICK.has(enc(b.no))?'checked':''} onchange="togPick(this.dataset.k,this.checked)" data-k="${enc(b.no)}">${avHTML(b.party)}<div class="bcn"><b>${esc(b.no)}</b><span>${esc(b.party)}</span></div><div class="bam"><b>${esc(pd(b.date).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))}</b><small><span class="money amt">${money(curB(b),b.total)}</span> · ${f2(b.kg)} kg · ${b.rolls||0} rolls</small></div></div>
 <div class="bcm">${fb.slice(0,2).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}${fb.length>2?`<span class="pill">+${fb.length-2}</span>`:''}${b.created?`<span class="pill">Created ${dtm(b.created)}</span>`:''}${b.edited?`<span class="pill edp">Edited ${dtm(b.edited)}</span>`:''}</div>
 <div class="bcf"><span class="sm">Challan ${esc(cn.slice(0,5).join(', '))}${cn.length>5?' +'+(cn.length-5):''}</span><span class="bca"><button class="mini" data-v="${enc(b.no)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.500 12 18.5 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.8"/></svg> View</button><button class="mini" data-e="${enc(b.no)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/></svg> Edit</button><button class="mini dng" data-d="${enc(b.no)}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg> Delete</button></span></div></div>`}).join('')||'<div class="empty"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><b>No bills match</b><span>Try fewer words or clear the filters.</span></div>';
   SHOWNB=a.map(b=>enc(b.no));renderSelBar();
@@ -1097,7 +1119,7 @@ function renderSelBar(){
   const a=picked(),hid=[...PICK].filter(k=>!SHOWNB.includes(k)).length,bar=$('selbar');
   $('selall').checked=SHOWNB.length>0&&SHOWNB.every(k=>PICK.has(k));
   bar.hidden=!(TAB===2&&a.length);
-  $('selinfo').textContent=`${a.length} selected · ৳${fmt(a.reduce((t,b)=>t+b.total,0))}`+(hid?` · ${hid} not shown by filter`:'')}
+  $('selinfo').textContent=`${a.length} selected · ${billSums(a)}`+(hid?` · ${hid} not shown by filter`:'')}
 function pickView(){const a=picked();if(a.length)showBills(a)}
 function pickShare(){const a=picked();if(a.length){CUR=a;shareBills()}}
 function pickCSV(){const a=picked();if(a.length)exportCSV(a)}
@@ -1120,7 +1142,7 @@ function edRender(){
   const L=ED.b.lines,num=(v,on)=>`<input type="number" step="any" inputmode="decimal" value="${v}" oninput="${on}">`,txt=(v,on)=>`<input value="${esc(v)}" oninput="${on}">`;
   $('edb').innerHTML=`<div class="card"><b>${esc(ED.b.party)}</b><label>Party address <span class="sm">(printed under the party name · saved for every bill of this party)</span></label><input value="${esc(paddrOf(ED.b.party))}" placeholder="No address" onchange="savePAddr(ED.b.party,this.value)"><label>Bill date</label><input type="date" value="${ED.b.date}" oninput="ED.b.date=this.value"><label>Remarks <span class="sm">(printed on the bill)</span></label><textarea rows="2" maxlength="300" oninput="ED.b.remarks=this.value">${esc(ED.b.remarks)}</textarea>${ED.b.edited?`<p class="sm">Last edited: ${dtm(ED.b.edited)}</p>`:''}</div>`+
   edGroups().map((g,n)=>{const l=L[g[0]];return `<div class="card"><div class="edh"><b>${esc(l.date)} · ${esc(l.no)}</b><button class="mini dng" onclick="edRemove(${n})">Remove</button></div>
-<div class="row"><div><label>Rate/kg</label>${num(l.rate||'',`edGroup(${n},'rate',this.value)`)}</div><div><label>Buyer</label>${txt(l.buyer||'',`edGroup(${n},'buyer',this.value)`)}</div></div>
+<div class="row"><div><label>Rate/kg (${sym(curB(ED.b))})</label>${num(l.rate||'',`edGroup(${n},'rate',this.value)`)}</div><div><label>Buyer</label>${txt(l.buyer||'',`edGroup(${n},'buyer',this.value)`)}</div></div>
 <div class="row"><div><label>Fabric type</label>${txt(l.fabric||'',`edGroup(${n},'fabric',this.value)`)}</div><div><label>Program</label>${txt(l.program||'',`edGroup(${n},'program',this.value)`)}</div></div>
 ${g.map(i=>`<div class="row"><div><label>Dia</label>${txt(L[i].dk||'',`ED.b.lines[${i}].dk=dkey(this.value)`)}</div><div><label>Roll</label>${num(L[i].rolls||0,`ED.b.lines[${i}].rolls=+this.value||0;edTotal()`)}</div><div><label>KG</label>${num(L[i].kg,`ED.b.lines[${i}].kg=+this.value||0;edTotal()`)}</div></div><label>Color</label>${txt(L[i].color||'',`ED.b.lines[${i}].color=this.value;ED.b.lines[${i}].nocolor=!this.value.trim()`)}`).join('')}</div>`}).join('');
   edTotal()}
@@ -1128,7 +1150,7 @@ function edGroup(n,f,v){edGroups()[n].forEach(i=>{const l=ED.b.lines[i];l[f]=f==
 async function edRemove(n){const g=edGroups();if(g.length<2)return toast('A bill needs at least one challan. To remove everything, delete the bill.');
   const l=ED.b.lines[g[n][0]];if(!await ask('Remove challan '+l.no+'?','It leaves this bill and can be billed again.','Remove'))return;ED.b.lines=ED.b.lines.filter((x,i)=>!g[n].includes(i));edRender()}
 const edAmt=l=>amt2(l.kg,l.rate);
-function edTotal(){$('edsum').textContent=`${f2(ED.b.lines.reduce((a,l)=>a+l.kg,0))} kg · ৳${fmt(pay(ED.b.lines.map(edAmt)))}`}
+function edTotal(){$('edsum').textContent=`${f2(ED.b.lines.reduce((a,l)=>a+l.kg,0))} kg · ${money(curB(ED.b),totalOf(curB(ED.b),ED.b.lines.map(edAmt)))}`}
 let edBusy=false;async function saveEdit(){if(edBusy||!ED)return;edBusy=true;try{await saveEdit1()}finally{edBusy=false}}
 async function saveEdit1(){
   const b=ED.b,L=b.lines,cur=B.bills[ED.k];
@@ -1139,7 +1161,7 @@ async function saveEdit1(){
   if(JSON.stringify(b)===ED.base){ED=null;$('ed').hidden=true;return toast('No changes made')}
   if(L.some(l=>!(+l.rate>0))){if(!await ask('Some challans have no rate','Save the changes anyway?','Save anyway'))return;const now=B.bills[ED.k];if(!now||(now.edited||0)!==ED.was)return toast('This bill changed on another phone. Close and open it again.')}
   L.forEach(l=>{l.amt=edAmt(l)});
-  b.rolls=L.reduce((a,l)=>a+(+l.rolls||0),0);b.kg=+L.reduce((a,l)=>a+l.kg,0).toFixed(2);b.total=pay(L.map(l=>l.amt));
+  b.rolls=L.reduce((a,l)=>a+(+l.rolls||0),0);b.kg=+L.reduce((a,l)=>a+l.kg,0).toFixed(2);b.total=totalOf(curB(b),L.map(l=>l.amt));
   if(b.prog){const p=uniq(L.map(l=>l.program));b.prog=p.length===1?p[0]:''}
   b.remarks=b.remarks.trim();b.edited=Date.now();b.edits=(+b.edits||0)+1;
   B.bills[ED.k]=b;db.ref(P+'bills/'+ED.k).set(b);LS('kcb_b',B);ED=null;$('ed').hidden=true;renderBills();renderSess();showBills([b]);toast('Bill updated')}
@@ -1156,10 +1178,10 @@ $('bl').onclick=async e=>{const t=e.target.closest('[data-v],[data-d],[data-e]')
   if(v&&B.bills[v])show(B.bills[v]);
   if(d&&B.bills[d]&&await pwOK('Delete bill '+B.bills[d].no+'? Its challans become billable again. Enter the password to confirm.')){const gone=JSON.parse(JSON.stringify(B.bills[d]));retireNo(B.bills[d]);delete B.bills[d];db.ref(P+'bills/'+d).remove();LS('kcb_b',B);renderBills();renderSess();offerUndo([gone])}};
 /* ── picker: every dropdown opens a sheet with search ── */
-const PKL={party:'All parties',rp:'Select party',fp:'All parties'},ini2=s=>String(s).split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase(),hue=s=>{let x=0;for(const c of String(s))x=(x*31+c.charCodeAt(0))%360;return x};
+const PKL={party:'All parties',rp:'Select party',du:'Select party',fp:'All parties'},ini2=s=>String(s).split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase(),hue=s=>{let x=0;for(const c of String(s))x=(x*31+c.charCodeAt(0))%360;return x};
 const avHTML=n=>n?`<span class="av" style="--h:${hue(n)}">${esc(ini2(n))}</span>`:'<span class="av all">'+ic('users')+'</span>';
-const PKT={split:'Make separate bills by',party:'Choose party',rp:'Choose party',fp:'Choose party',ff:'Fabric type',fg:'Program',fs:'Sort bills by',sys:'Challan system',sth:'Bill colour',pps:'Sort pending parties',ssort:'Sort sessions',rf:'Fabric type',mf:'Fabric type',mp:'Program'};
-const PARTY_PK=new Set(['party','rp','fp']),FREE=['rf','mf','mp'],isFree=id=>FREE.includes(id);
+const PKT={split:'Make separate bills by',party:'Choose party',rp:'Choose party',du:'Choose party',fp:'Choose party',ff:'Fabric type',fg:'Program',fs:'Sort bills by',sys:'Challan system',sth:'Bill colour',pps:'Sort pending parties',ssort:'Sort sessions',rf:'Fabric type',mf:'Fabric type',mp:'Program'};
+const PARTY_PK=new Set(['party','rp','fp','du']),FREE=['rf','mf','mp'],isFree=id=>FREE.includes(id);
 const dot=v=>`<span class="dot" style="background:${TH[+v]?TH[+v][1]:TH[0][1]}"></span>`;
 const progSplit=p=>{const x=String(p).match(/^(.*?),?\s*\(KNIT CARD NO\s*:?\s*([^)]*)\)$/i);return x?[x[1],'Knit card '+x[2].trim()]:[String(p),'']};
 function mkPickers(){
@@ -1167,7 +1189,8 @@ function mkPickers(){
   FREE.forEach(id=>{const e=$(id);e.removeAttribute('list');e.readOnly=true;e.placeholder='Tap to choose';e.classList.add('pkin');e.onclick=()=>openPk(id);e.onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();openPk(id)}}})}
 function syncPk(){document.querySelectorAll('.pk').forEach(b=>{const id=b.id.slice(3),s=$(id);if(!s)return;const o=s.selectedOptions[0],party=PARTY_PK.has(id);
   const text=party?(s.value||PKL[id]):id==='fg'&&s.value?progSplit(s.value).filter(Boolean).join(', '):(o?o.textContent:'Choose');
-  b.innerHTML=(party?avHTML(s.value):id==='sth'?dot(s.value):'')+`<span class="pkt">${esc(text)}</span>`+ic('down')})}
+  b.innerHTML=(party?avHTML(s.value):id==='sth'?dot(s.value):'')+`<span class="pkt">${esc(text)}</span>`+ic('down')});
+  if($('rvl'))$('rvl').textContent='Rate / kg ('+sym(curOf($('rp').value))+')'}
 /* what a sheet lists: value, title, second line */
 function pkItems(id){
   if(isFree(id))return [...($(id==='mp'?'dl':'dlf').options)].map(o=>({v:o.value,t:id==='mp'?progSplit(o.value)[0]:o.value,s:id==='mp'?progSplit(o.value)[1]:''}));
@@ -1207,11 +1230,21 @@ $('pks').onclick=e=>{if(e.target===$('pks'))closePk()};
 /* sort choices are remembered on this device */
 {const so=LS('kcb_sort')||{};['fs','pps','ssort'].forEach(id=>{if(so[id])$(id).value=so[id];$(id).addEventListener('change',()=>{const n=LS('kcb_sort')||{};n[id]=$(id).value;LS('kcb_sort',n)})})}
 mkPickers();syncPk();
+function renderUsd(){const a=Object.entries(B.usd||{}).sort((x,y)=>String(x[1]).localeCompare(String(y[1])));
+  $('ul').innerHTML=a.map(([k,p])=>`<div class="rr"><b>${esc(p)}</b><a class="d" data-u="${esc(k)}">Back to taka</a></div>`).join('')||'<p class="sm">No dollar parties yet.</p>'}
+function curChanged(){LS('kcb_b',B);syncPk();renderRates();renderSess();renderBills();if(!$('res').hidden){render();saveDraft()}}
+async function addUsd(){const p=$('du').value;if(!p)return toast('Choose a party first');if(curOf(p)==='USD')return toast(p+' is already billed in dollars');
+  if(!await ask('Bill '+p+' in dollars?','New bills for this party will be in US $. Enter dollar rates for its fabrics. Saved bills stay in taka.','Use dollars'))return;
+  const k=enc(nm(p));B.usd=B.usd||{};B.usd[k]=p;db.ref(P+'usd/'+k).set(p);$('du').value='';curChanged();toast(p+' is now billed in dollars')}
+$('ul').onclick=async e=>{const t=e.target.closest('[data-u]');if(!t)return;const k=t.dataset.u,p=(B.usd||{})[k];if(!p)return;
+  if(!await ask('Bill '+p+' in taka again?','New bills will use its taka rates. Saved dollar bills stay in dollars.','Use taka'))return;
+  delete B.usd[k];db.ref(P+'usd/'+k).remove();curChanged()};
 function renderRates(){
+  renderUsd();
   const q=($('rq').value||'').toLowerCase(),a=Object.entries(B.rates).filter(([k,v])=>v&&v.fabric!==undefined).map(([k,v])=>({k,...v})).filter(r=>!q||(r.fabric+' '+r.party).toLowerCase().includes(q))
     .sort((x,y)=>(x.fabric+'|'+x.party+'|'+x.dia).localeCompare(y.fabric+'|'+y.party+'|'+y.dia,undefined,{numeric:true}));let last=null;
   $('rl').innerHTML=a.map(r=>{const h=r.fabric!==last?(last=r.fabric,`<div class="fh">${esc(r.fabric||'(no fabric type)')}</div>`):'';
-    return h+`<div class="rr"><div><b>${esc(r.party)}</b><div class="sm">${r.dia?(m=>m?'Dia '+m[1]+' · Gauge '+m[2]:'Dia '+esc(r.dia))(spec(r.dia).match(/^([\d.]+)\/(\d+)g$/)):'All dia / gauge'}</div></div><input type="number" step="any" inputmode="decimal" value="${r.rate}" onchange="setRate('${r.k}',this.value)"><a class="d" onclick="delRate('${r.k}')">✕</a></div>`}).join('')||'<p class="sm">No rates saved yet.</p>';
+    return h+`<div class="rr"><div><b>${esc(r.party)}</b><div class="sm">${r.dia?(m=>m?'Dia '+m[1]+' · Gauge '+m[2]:'Dia '+esc(r.dia))(spec(r.dia).match(/^([\d.]+)\/(\d+)g$/)):'All dia / gauge'}</div></div><span class="sm" style="margin-left:auto">${sym(curB(r))}</span><input type="number" step="any" inputmode="decimal" value="${r.rate}" onchange="setRate('${r.k}',this.value)"><a class="d" onclick="delRate('${r.k}')">✕</a></div>`}).join('')||'<p class="sm">No rates saved yet.</p>';
 }
 function fillSet(){const S=B.set;$('sn').value=S.name||'KNIT CONCERN';$('sa').value=S.addr||'';$('sp').value=S.phone||'01517019326';$('se').value=S.email||'azmir0177@gmail.com';$('so').value=S.note||'';$('sth').value=S.th||0;syncPk()}
 function setRate(k,v){if(!B.rates[k]||!(+v>0))return;B.rates[k].rate=+v;B.rates[k].at=Date.now();db.ref(P+'frates/'+k).set(B.rates[k]);LS('kcb_b',B);toast('Rate updated')}
@@ -1284,25 +1317,28 @@ function zoomBy(d){const s=$('sheet');s.style.zoom=Math.min(2,Math.max(.3,(+s.st
 /* backup file */
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 function backup(){if(BLOAD)return toast('Bills are still loading');const{pw,...set}=B.set||{};
-  download('kc-billing-backup-'+ymd(new Date())+'.json',JSON.stringify({exported:new Date().toISOString(),next:B.next,bills:B.bills,frates:B.rates,set,buyers:B.buyers,paddr:B.paddr,holds:B.holds},null,1),'application/json');toast('Backup downloaded')}
+  download('kc-billing-backup-'+ymd(new Date())+'.json',JSON.stringify({exported:new Date().toISOString(),next:B.next,bills:B.bills,frates:B.rates,set,buyers:B.buyers,paddr:B.paddr,holds:B.holds,usd:B.usd},null,1),'application/json');toast('Backup downloaded')}
 
 /* reports */
-let RP='month';const RPS=[['month','This month'],['last','Last month'],['q','Last 3 months'],['year','This year'],['all','All time'],['custom','Pick dates']];
+let RP='month',RC='BDT';const RPS=[['month','This month'],['last','Last month'],['q','Last 3 months'],['year','This year'],['all','All time'],['custom','Pick dates']];
 function setRP(k){RP=k;renderReport()}
+function setRC(c){RC=c;renderReport()}
 function repRange(){const t=new Date(),y=t.getFullYear(),m=t.getMonth();
   return RP==='month'?[ymd(new Date(y,m,1)),ymd(t)]:RP==='last'?[ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0))]:RP==='q'?[ymd(new Date(y,m-2,1)),ymd(t)]:RP==='year'?[y+'-01-01',ymd(t)]:RP==='custom'?[$('r1').value,$('r2').value]:['','']}
 const repBills=()=>{const[a,b]=repRange();return Object.values(B.bills).filter(x=>(!a||x.date>=a)&&(!b||x.date<=b))};
-const hbars=(items,empty)=>{const top=Math.max(...items.map(x=>x.v),1);return items.map(x=>`<div class="hb"><span>${esc(x.n)}</span><b>৳${fmt(x.v)}</b><i><u style="width:${Math.max(2,x.v/top*100)}%"></u></i><small>${x.s}</small></div>`).join('')||`<p class="sm">${empty}</p>`};
+const hbars=(items,empty,c)=>{const top=Math.max(...items.map(x=>x.v),1);return items.map(x=>`<div class="hb"><span>${esc(x.n)}</span><b class="money">${money(c,x.v)}</b><i><u style="width:${Math.max(2,x.v/top*100)}%"></u></i><small>${x.s}</small></div>`).join('')||`<p class="sm">${empty}</p>`};
 function renderReport(){
   $('rpc').innerHTML=RPS.map(([k,t])=>`<button class="chip${RP===k?' on':''}" onclick="setRP('${k}')">${t}</button>`).join('');$('rpd').hidden=RP!=='custom';
   if(BLOAD){$('rpk').innerHTML='';$('rpm').innerHTML=$('rpp').innerHTML=$('rpf').innerHTML=LDG('Loading bills…');return}
-  const L=repBills(),kg=L.reduce((a,b)=>a+(+b.kg||0),0),tk=L.reduce((a,b)=>a+(+b.total||0),0),none='No bills dated in this period.';
-  $('rpk').innerHTML=[['Bills',L.length,new Set(L.map(b=>b.party)).size+(new Set(L.map(b=>b.party)).size===1?' party':' parties')],['Total KG',f2(kg),L.reduce((a,b)=>a+(+b.rolls||0),0)+' rolls'],['Billed amount','৳'+fmt(tk),L.length?'৳'+fmt(tk/L.length)+' per bill':'—'],['Average per kg','৳'+(kg?(tk/kg).toFixed(2):'0'),'amount ÷ KG']].map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b><em>${k[2]}</em></div>`).join('');
+  const all=repBills(),hasU=all.some(b=>curB(b)==='USD'),hasT=all.some(b=>curB(b)==='BDT'),C=hasU&&(RC==='USD'||!hasT)?'USD':'BDT';
+  $('rpcur').hidden=!hasU;$('rpcur').innerHTML=[['BDT','৳ Taka bills',hasT],['USD','$ Dollar bills',hasU]].filter(x=>x[2]).map(x=>`<button class="chip${C===x[0]?' on':''}" onclick="setRC('${x[0]}')">${x[1]}</button>`).join('');
+  const L=all.filter(b=>curB(b)===C),kg=L.reduce((a,b)=>a+(+b.kg||0),0),tk=sumA(L.map(b=>b.total)),none='No bills dated in this period.',hb=items=>hbars(items,none,C);
+  $('rpk').innerHTML=[['Bills',L.length,new Set(L.map(b=>b.party)).size+(new Set(L.map(b=>b.party)).size===1?' party':' parties')],['Total KG',f2(kg),L.reduce((a,b)=>a+(+b.rolls||0),0)+' rolls'],['Billed amount',money(C,tk),L.length?money(C,tk/L.length)+' per bill':'—'],['Average per kg',sym(C)+(kg?(tk/kg).toFixed(C==='USD'?3:2):'0'),'amount ÷ KG']].map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b><em>${k[2]}</em></div>`).join('');
   const group=(list,key,val)=>{const m=new Map();list.forEach(x=>{const k=key(x),id=nm(k),o=m.get(id)||{n:k,v:0,kg:0,c:0};const[v,w]=val(x);o.v+=v;o.kg+=w;o.c++;m.set(id,o)});return [...m.values()]};
   const mo=group(L,b=>String(b.date).slice(0,7),b=>[+b.total||0,+b.kg||0]).sort((a,b)=>b.n.localeCompare(a.n)).slice(0,12);
-  $('rpm').innerHTML=hbars(mo.map(x=>({n:new Date(+x.n.slice(0,4),+x.n.slice(5)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}),v:x.v,s:`${x.c} bill${x.c>1?'s':''}, ${f2(x.kg)} kg`})),none);
-  $('rpp').innerHTML=hbars(group(L,b=>String(b.party||'—'),b=>[+b.total||0,+b.kg||0]).sort((a,b)=>b.v-a.v).map(x=>({n:x.n,v:x.v,s:`${x.c} bill${x.c>1?'s':''}, ${f2(x.kg)} kg, ${tk?Math.round(x.v/tk*100):0}% of total`})),none);
-  $('rpf').innerHTML=hbars(group(L.flatMap(b=>arr(b.lines)),l=>String(l.fabric||'No fabric type').trim().replace(/\s+/g,' '),l=>[+l.amt||0,+l.kg||0]).sort((a,b)=>b.v-a.v).map(x=>({n:x.n,v:x.v,s:`${f2(x.kg)} kg, average ৳${x.kg?(x.v/x.kg).toFixed(2):0} per kg`})),none)}
+  $('rpm').innerHTML=hb(mo.map(x=>({n:new Date(+x.n.slice(0,4),+x.n.slice(5)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}),v:x.v,s:`${x.c} bill${x.c>1?'s':''}, ${f2(x.kg)} kg`})));
+  $('rpp').innerHTML=hb(group(L,b=>String(b.party||'—'),b=>[+b.total||0,+b.kg||0]).sort((a,b)=>b.v-a.v).map(x=>({n:x.n,v:x.v,s:`${x.c} bill${x.c>1?'s':''}, ${f2(x.kg)} kg, ${tk?Math.round(x.v/tk*100):0}% of total`})));
+  $('rpf').innerHTML=hb(group(L.flatMap(b=>arr(b.lines)),l=>String(l.fabric||'No fabric type').trim().replace(/\s+/g,' '),l=>[+l.amt||0,+l.kg||0]).sort((a,b)=>b.v-a.v).map(x=>({n:x.n,v:x.v,s:`${f2(x.kg)} kg, average ${sym(C)}${x.kg?(x.v/x.kg).toFixed(C==='USD'?3:2):0} per kg`})))}
 function reportCSV(){const a=repBills();if(!a.length)return toast('No bills in this period');exportCSV(a)}
 /* needs attention: what a careful biller would check first */
 let ATT=[];
@@ -1322,7 +1358,7 @@ const _rh=renderHome;renderHome=function(){_rh();drawSmart()};
 /* active filters on Bills, each removable */
 function drawAF(){const f=[];['fp','ff','fg'].forEach(i=>{if($(i).value)f.push([i,i==='fg'?progSplit($(i).value)[0]:$(i).value])});
   if(($('fd1').value||$('fd2').value)&&QD==='x')f.push(['dt',($('fd1').value||'…')+' to '+($('fd2').value||'…')]);
-  if($('fa1').value)f.push(['fa1','Min ৳'+$('fa1').value]);if($('fa2').value)f.push(['fa2','Max ৳'+$('fa2').value]);
+  if($('fa1').value)f.push(['fa1','Min '+$('fa1').value]);if($('fa2').value)f.push(['fa2','Max '+$('fa2').value]);
   $('af').hidden=!f.length;$('af').innerHTML=f.map(([k,t])=>`<button class="chip rm" data-rm="${k}">${esc(t)}${ic('x')}</button>`).join('')}
 $('af').onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;const k=b.dataset.rm;if(k==='dt'){$('fd1').value=$('fd2').value='';QD=''}else $(k).value='';renderBills()};
 const _rb=renderBills;renderBills=function(){_rb();drawAF();if(TAB===4)renderReport()};
@@ -1334,9 +1370,9 @@ const closeCmd=()=>{$('cmd').hidden=true};
 function cmdDraw(){const q=$('cmdq').value.toLowerCase().split(/\s+/).filter(Boolean),hit=s=>q.every(t=>s.toLowerCase().includes(t));
   const acts=[['New bill',()=>tab(1)],['Home',()=>tab(0)],['All bills',()=>tab(2)],['Reports',()=>tab(4)],['Rates and setup',()=>tab(3)],['Switch light or dark theme',togTheme],['Hide or show amounts',togPriv],['Download backup',backup]].filter(a=>hit(a[0])).map(a=>({t:a[0],s:'Go',f:a[1]}));
   const pend=HP.map((x,i)=>({x,i})).filter(o=>q.length&&hit(o.x.p)).slice(0,5).map(o=>({t:'Bill '+o.x.p,s:o.x.c.size+' pending, '+f2(o.x.k)+' kg',f:()=>quick(o.i)}));
-  const bills=q.length?Object.values(B.bills).filter(b=>hit([b.no,b.party,b.prog,dm(b.date),b.total,...arr(b.lines).flatMap(l=>[l.no,l.fabric,l.program,l.buyer])].join(' '))).sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,8).map(b=>({t:b.no+' — '+b.party,s:'৳'+fmt(b.total),f:()=>show(b)})):[];
+  const bills=q.length?Object.values(B.bills).filter(b=>hit([b.no,b.party,b.prog,dm(b.date),b.total,...arr(b.lines).flatMap(l=>[l.no,l.fabric,l.program,l.buyer])].join(' '))).sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,8).map(b=>({t:b.no+' — '+b.party,s:money(curB(b),b.total),f:()=>show(b)})):[];
   CR=[...pend,...bills,...acts];CI=0;
-  $('cmdl').innerHTML=CR.map((r,i)=>`<button class="cr${i?'':' on'}" data-i="${i}"><span>${esc(r.t)}</span><small class="${r.s[0]==='৳'?'money':''}">${esc(r.s)}</small></button>`).join('')||'<p class="sm" style="padding:8px 12px">Nothing matches. Try a bill number, party or challan number.</p>'}
+  $('cmdl').innerHTML=CR.map((r,i)=>`<button class="cr${i?'':' on'}" data-i="${i}"><span>${esc(r.t)}</span><small class="${/^[৳$]/.test(r.s)?'money':''}">${esc(r.s)}</small></button>`).join('')||'<p class="sm" style="padding:8px 12px">Nothing matches. Try a bill number, party or challan number.</p>'}
 const cmdRun=i=>{const r=CR[i];if(!r)return;closeCmd();r.f()};
 $('cmdq').oninput=cmdDraw;
 $('cmdq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();return cmdRun(CI)}if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();if(!CR.length)return;
@@ -1353,7 +1389,7 @@ document.addEventListener('keydown',e=>{
   if(!$('ed').hidden)return closeEdit();if(!$('ov').hidden)$('ov').hidden=true});
 
 $('bno').oninput=()=>{const d=$('bno').value.replace(/\D/g,'');$('bno').value=d?NP+d:'';dirty=!!d};
-db.ref('kc_billing_v1').on('value',s=>{const v=s.val()||{};B={bills:v.bills||{},rates:v.frates||{},set:v.set||{},next:Math.max(+v.next||0,+B.next||0),buyers:v.buyers||{},holds:v.holds||{},paddr:v.paddr||{}};migDec();clearTimeout(_sb);_sb=setTimeout(()=>LS('kcb_b',B),400);BLOAD=false;setBusy();clearTimeout(_bt);_bt=setTimeout(()=>{showNo();renderBills();if(!typing('rl'))renderRates();if(!typing('setc'))fillSet();renderSess();if(LOADING)renderHome()},60)});   // sessions still downloading: bills part of Home can already be drawn
+db.ref('kc_billing_v1').on('value',s=>{const v=s.val()||{};B={bills:v.bills||{},rates:v.frates||{},set:v.set||{},next:Math.max(+v.next||0,+B.next||0),buyers:v.buyers||{},holds:v.holds||{},paddr:v.paddr||{},usd:v.usd||{}};migDec();clearTimeout(_sb);_sb=setTimeout(()=>LS('kcb_b',B),400);BLOAD=false;setBusy();clearTimeout(_bt);_bt=setTimeout(()=>{showNo();renderBills();if(!typing('rl'))renderRates();if(!typing('setc'))fillSet();renderSess();if(LOADING)renderHome()},60)});   // sessions still downloading: bills part of Home can already be drawn
 const c0=LS('kcb_fd');if(c0){SES=c0.SES||[];PROF=c0.PROF||[];GR=c0.GR||[];buildRows();fillParties();if(SES.length){LOADING=false;try{lastSig=localStorage.getItem('kcb_fd')}catch(e){}}}setBusy();
 $('sl').onclick=e=>{const bk=e.target.closest('[data-back]');if(bk)return bringSess(bk.dataset.back);const c=e.target.closest('.sc');if(!c)return;
   if(allHeld(sessHold(billedMap()),c.dataset.id)){renderSess();return toast('On hold — tap Bring back first')}toggleSel(c.dataset.id)};
