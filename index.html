@@ -6041,6 +6041,24 @@ function renderPartyPeek() {
    Every save/echo used to JSON.stringify (and hash) the whole sessions list again and again
    (save → merge → delta plan → server echo → adopt). The result is identical; it is only remembered
    per session object until the next user action / save(), which is the only way a session changes. */
+/* Phone storage is small (~5 MB). When it is full, drop the rolling backups (they are only spare copies)
+   and retry, so the real data and the "not yet uploaded" notes are always saved. */
+(function () {
+    const raw = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+        try { return raw.call(this, k, v); }
+        catch (e) {
+            if (this !== window.localStorage || String(k).indexOf('fc_bk_') === 0) throw e;
+            // oldest first; the NEWEST backup copy is never deleted
+            const head = parseInt(this.getItem('fc_bk_head') || '0', 10) % 3;
+            for (const b of ['fc_bk_slot_' + head, 'fc_bk_slot_' + (head + 1) % 3]) {
+                this.removeItem(b);
+                try { return raw.call(this, k, v); } catch (x) {}
+            }
+            throw e;
+        }
+    };
+})();
 var _jGen = 0, _jc = new WeakMap();
 function _jstr(o) {
     if (o === null || typeof o !== 'object') return JSON.stringify(o);
@@ -7354,10 +7372,10 @@ function _mergeSessions(localArr, serverArr) {
         } else if (_jstr(existing) !== _jstr(s)) {
             if (_isOwnSent(s.id, existing)) { merged.set(s.id, s); return; }   // our own earlier upload coming back → this phone is ahead
             const base = _baseFor(String(s.id));
-            const serverSame = !!base.sv && base.sv === _itemSig(existing);   // the server copy has not changed since we last agreed
-            const localSame  = !!base.lo && base.lo === _itemSig(s);          // this phone has not changed it since we last agreed
+            const serverSame = !!base.sv && (base.sv === _itemSig(existing) || base.sv === _jhash(existing));   // the server copy has not changed since we last agreed
+            const localSame  = !!base.lo && (base.lo === _itemSig(s) || base.lo === _jhash(s));          // this phone has not changed it since we last agreed
             if (serverSame && !localSame) { merged.set(s.id, s); return; }    // only THIS phone changed it (incl. removing a card or roll)
-            if (!(localSame && !serverSame)) {                                // both changed, or unknown → the earlier rules
+            if (!(localSame && !serverSame)) {                      // both changed, or unknown → the earlier rules
                 const localCount  = _sessionEntryCount(s);
                 const serverCount = _sessionEntryCount(existing);
                 if (localCount > serverCount) {
@@ -7369,6 +7387,12 @@ function _mergeSessions(localArr, serverArr) {
                 }
                 // server has more entries — already in map, keep it
             }                                                                  // only the other phone changed it → keep server
+            // a later ungroup keeps its party links — ONLY those fields; cards and rolls follow the rules above
+            if ((s.editedAt || 0) > (existing.editedAt || 0)) {
+                const w = { ...merged.get(s.id) };
+                ['party', 'groupId', 'groupMembers', 'linked', 'editedAt'].forEach(k => { w[k] = s[k]; });
+                merged.set(s.id, w);
+            }
             // …but never drop a roll that only the other side has and that is newer than our last look
             const _win = merged.get(s.id), _lose = (_win === s) ? existing : s, _cut = _entryCutoff(s.id);
             if (_cut !== null) { const _m = _absorbNewEntries(_win, _lose, _cut); if (_m) merged.set(s.id, _m); }
@@ -7520,7 +7544,7 @@ updatePartyUI();
 // because it doesn't wait for the SDK's full connection handshake.
 dbRef.once('value').then(snap => {
     const before = data.length;
-    _applyDataSnap(snap);
+    window._lhRemote ? _lhRemote(() => _applyDataSnap(snap)) : _applyDataSnap(snap);
     const added = data.length - before;
     if (added > 0) showToast(`✓ Recovered ${added} session${added !== 1 ? 's' : ''} from server`);
 }).catch(() => { /* offline — .on('value') will handle it when back online */ });
@@ -7712,7 +7736,7 @@ function _applyDataSnapCore(snap) {
         if (_jarr(finalArr) !== _jarr(data)) {
             data = finalArr;
             _markStatsCacheDirty(); // server/another device changed data outside save()
-            localStorage.setItem(LOCAL_DATA_KEY, _jarr(data));
+            try { localStorage.setItem(LOCAL_DATA_KEY, _jarr(data)); } catch (e) { console.error('Local save failed', e); }
             _writeBackupSnapshot();
         }
         _refreshVisibleScreen();
@@ -7725,7 +7749,7 @@ function _applyDataSnapCore(snap) {
     }
     _fixGarbageSerialIds();
 }
-dbRef.on('value', _applyDataSnap);
+dbRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyDataSnap(s)) : _applyDataSnap(s));
 let _profServerLoaded = false;
 function _applyProfileSnap(snap) {
     const firstLoad = !_profServerLoaded; _profServerLoaded = true;
@@ -7766,7 +7790,7 @@ function _applyProfileSnap(snap) {
         _syncProfiles();
     }
 }
-profileRef.on('value', _applyProfileSnap);
+profileRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyProfileSnap(s)) : _applyProfileSnap(s));
 
 /* ══════════════════════════════════════════════════════════════
    GOMEZ DRIVE INBOX
@@ -8610,7 +8634,7 @@ partyBinRef.on('value', _applyBinSnap);
 groupRef.on('value', _applyGroupSnap);
 programGroupRef.on('value', _applyProgramGroupSnap);
 machineRef.on('value', _applyMachineSnap);
-yarnRef.on('value', _applyYarnSnap);
+yarnRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyYarnSnap(s)) : _applyYarnSnap(s));
 // Tombstone listener — syncs deleted session IDs from Firebase so that
 // a delete done on one device is respected by all other devices on next
 // open/reconnect. Merges with local tombstones (union) so no delete is lost.
@@ -8652,7 +8676,7 @@ function _applyTombSnap(snap) {
         }
     } catch(e) {}
 }
-tombstonesRef.on('value', _applyTombSnap);
+tombstonesRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyTombSnap(s)) : _applyTombSnap(s));
 function _applyProfTombSnap(snap) {
     const val = snap.val();
     let serverIds, legacyArray = false;
@@ -8685,7 +8709,7 @@ function _applyProfTombSnap(snap) {
         _healProfilesIfNeeded();
     } catch(e) { _profTombReady = true; }
 }
-profileTombstonesRef.on('value', _applyProfTombSnap);
+profileTombstonesRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyProfTombSnap(s)) : _applyProfTombSnap(s));
 /* ─── Advanced Status Bar ───────────────────────────── */
 // ── Connection status: two independent signals, combined ────────────
 // BUG THIS FIXES: the old code only ever SET _isOnline = true and had a
@@ -8914,7 +8938,9 @@ function _ssRenderPanel() {
         </div>
         <div class="ssp-actions">
             <button class="pri" onclick="_ssSyncNow()" ${(!on || _resyncBusy) ? 'disabled' : ''}>${_resyncBusy ? '<span class="ssp-spin">⟳</span> Syncing…' : '⟳ Sync now'}</button>
-            <button onclick="_ssOpenBackups()">💾 Backups</button>
+            <button onclick="_lhOpen()">🕘 History log</button>
+<button onclick="_ssOpenBackups()">💾 Backups</button>
+            <button onclick="_ssDownloadCopy()">⬇ Save file</button>
             <button onclick="toggleDarkMode()"><span class="dark-toggle-icon"></span> Theme</button>
         </div>
         <div class="ssp-foot">Saved on this device first · auto-syncs when online</div>`;
@@ -8935,6 +8961,14 @@ function _ssSyncNow() {
     _updateStatusBar();
     clearInterval(_ssWatch);
     _ssWatch = setInterval(() => { if (!_resyncBusy) { clearInterval(_ssWatch); _updateStatusBar(); _ssToast('Synced ✓'); } }, 400);
+}
+function _ssDownloadCopy() {
+    const all = { ts: new Date().toISOString(), data, profiles, yarnSessions, partyList, partyGroups, programGroups, machineList };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(all)], { type: 'application/json' }));
+    a.download = 'fabric-count-copy-' + Date.now() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    _ssToast('Check Downloads for the copy');
 }
 function _ssOpenBackups() { toggleStatusPanel(false); if (typeof openBackupRestoreModal === 'function') openBackupRestoreModal(); }
 
@@ -9112,7 +9146,11 @@ async function save() {
     localStorage.setItem(PEND_DATA_KEY, '1');
     // Durability step — MUST stay synchronous/immediate. This is what
     // survives the app being closed a moment after a tap while still offline.
-    _lsPutIfChanged(LOCAL_DATA_KEY, _jarr(data));   // same end state as setItem; skips the big write when nothing changed (e.g. the save that follows a server echo)
+    try { _lsPutIfChanged(LOCAL_DATA_KEY, _jarr(data)); }
+    catch (e) {   // still no room: upload anyway, never block the sync
+        console.error('Local save failed', e);
+        try { showToast('⚠ Phone storage is full. Keep the app open until it shows synced.'); } catch (x) {}
+    }   // same end state as setItem; skips the big write when nothing changed (e.g. the save that follows a server echo)
     _scheduleDbPush();
     // Rolling backup: throttled to 1/min (the primary localStorage write above is still immediate)
     _writeBackupSnapshotThrottled();
@@ -9283,7 +9321,15 @@ function _hash(t) {
     for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(36) + ':' + t.length;
 }
-function _itemSig(item) { return _jhash(item); }
+/* Signature that reads the same for the phone copy and the Firebase copy. Firebase drops null / empty
+   fields and re-orders keys, so a plain JSON hash left ungrouped sessions "unsent" after every reload. */
+const _sigC = new WeakMap();
+function _itemSig(item) {
+    if (item === null || typeof item !== 'object') return _jhash(item);
+    let c = _sigC.get(item);
+    if (!c || c.g !== _jGen) { c = { g: _jGen, h: _contentSig(item) }; _sigC.set(item, c); }
+    return c.h;
+}
 
 // Learn the server's current layout from a snapshot (call AFTER any merge into `data` is done).
 // _synced[id] = fingerprint of the local copy that the server is known to hold; a session whose
@@ -9339,7 +9385,7 @@ function _planDelta() {
         if (seen.has(id)) return null;                                          // duplicate ids locally → the full send tidies it
         seen.add(id);
         const known = _srvIdx.has(id);
-        const json = _jstr(li), sig = _jhash(li);
+        const json = _jstr(li), sig = _itemSig(li);
         if (!known || _synced.get(id) !== sig) {
             const si = known ? _srvIdx.get(id) : -1;
             ops.push({ id, item: li, json, sig, srvIndex: si, expectSig: si >= 0 ? _srvSig[si] : null });
@@ -16633,7 +16679,7 @@ function _planUngroup(g, remaining) {
 function _applyUngroup(plan, g, newName) {
     const norm = v => String(v || '').toLowerCase().trim();
     const gone = new Set(plan.removed.map(norm));
-    plan.solo.concat(plan.shared, plan.yarn).forEach(({ s, eff }) => { s.linked = [...new Set(eff)]; });
+    plan.solo.concat(plan.shared, plan.yarn).forEach(({ s, eff }) => { s.linked = [...new Set(eff)]; s.editedAt = Date.now(); });
     plan.solo.forEach(({ s, party }) => { s.party = party; s.groupId = null; s.groupMembers = null; });
     plan.shared.forEach(({ s }) => { if (gone.has(norm(s.party)) || norm(s.party) === norm(g.name)) s.party = newName; });
     if (plan.solo.length + plan.shared.length) save();
@@ -30134,5 +30180,128 @@ function renderNoBillRolls() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) push(false); });
 })();
 </script>
+<script id="history-log">
+(function(){
+var WEEK=7*864e5, KINDS={s:'Fabric',y:'Yarn',p:'Profile'}, base=null, db_=null, mem=[], timer, filt='all';
+function lists(){return {s:data||[],y:yarnSessions||[],p:profiles||[]};}
+function snap(){var o={},L=lists();for(var k in L){o[k]=new Map();L[k].forEach(function(r){if(r&&r.id!=null)o[k].set(String(r.uid||r.id),JSON.stringify(r,function(n,v){return n==='updatedAt'?undefined:v;}));});}return o;}
+function tx(mode){return db_.transaction('log',mode).objectStore('log');}
+function put(e){e.sent=0;local(e);push(e);}
+function local(e){if(db_)try{tx('readwrite').put(e);}catch(x){}}
+function prune(){var cut=Date.now()-WEEK;mem=mem.filter(function(e){if(e.t>=cut)return true;if(db_)try{tx('readwrite').delete(e.n);}catch(x){}return false;});}
+function add(act,k,key,before,after){
+  var now=Date.now(), last=null;
+  for(var i=mem.length-1;i>=0;i--)if(mem[i].k===k&&mem[i].key===key){last=mem[i];break;}
+  if(act==='edit'&&last&&last.act!=='del'&&now-last.t<3e5&&!last.done){last.t=now;last.after=after;put(last);return;}
+  var e={n:now+'-'+Math.random().toString(36).slice(2,7),t:now,act:act,k:k,key:key,before:before,after:after};mem.push(e);put(e);
+}
+var depth=0;
+window._lhRemote=function(fn){if(depth||!base)return fn();check();depth++;try{return fn();}finally{depth--;base=snap();}};
+var HP='fc_v46_history', refused=false, remote={};
+function meta(e){var a=info(e.before||e.after);return {n:e.n,t:e.t,act:e.act,k:e.k,key:e.key,name:String(a.name),rid:String(a.id),txt:line(e),done:!!e.done};}
+function push(e){
+  var t=e.t,u={};u['meta/'+e.n]=meta(e);if(e.before)u['before/'+e.n]=e.before;
+  db.ref(HP).update(u).then(function(){refused=false;e.sent=t;local(e);}).catch(function(){refused=true;});
+}
+function check(){
+  if(!base||depth)return;var cur=snap();
+  for(var k in cur){
+    base[k].forEach(function(v,key){if(!cur[k].has(key))add('del',k,key,v,null);else if(cur[k].get(key)!==v)add('edit',k,key,v,cur[k].get(key));});
+    cur[k].forEach(function(v,key){if(!base[k].has(key))add('add',k,key,null,v);});
+  }
+  base=cur;prune();
+}
+function soon(){clearTimeout(timer);timer=setTimeout(check,1500);}
+['click','change','keyup'].forEach(function(n){document.addEventListener(n,soon,true);});
+setInterval(function(){if(!document.hidden)check();},15000);
+document.addEventListener('visibilitychange',function(){if(document.hidden)check();});
+base=snap();
+function flush(){mem.forEach(function(e){if(e.sent!==e.t)push(e);});}
+db.ref('.info/connected').on('value',function(s){if(s.val()===true)flush();});
+db.ref(HP+'/meta').on('value',function(s){
+  remote=s.val()||{};var cut=Date.now()-WEEK,u={};
+  Object.keys(remote).forEach(function(n){if(remote[n].t<cut){u['meta/'+n]=null;u['before/'+n]=null;delete remote[n];}});
+  if(Object.keys(u).length)db.ref(HP).update(u).catch(function(){});
+  if(document.getElementById('lhBox')&&!document.querySelector('.lh-pw'))render();
+},function(){refused=true;});
+function all(){var o={};Object.keys(remote).forEach(function(n){o[n]=remote[n];});
+  mem.forEach(function(e){if(!o[e.n]||e.sent!==e.t)o[e.n]=meta(e);});
+  return Object.keys(o).map(function(n){return o[n];}).sort(function(a,b){return b.t-a.t;});}
+try{var rq=indexedDB.open('kc_history_log',1);
+rq.onupgradeneeded=function(){rq.result.createObjectStore('log',{keyPath:'n'});};
+rq.onsuccess=function(){db_=rq.result;var g=tx('readonly').getAll();g.onsuccess=function(){var early=mem;mem=g.result.concat(early).sort(function(a,b){return a.t-b.t;});early.forEach(local);prune();flush();};};}catch(x){}
+
+function info(j){var r=JSON.parse(j),c=r.cards||[],kg=0,rolls=0;c.forEach(function(x){(x.entries||[]).forEach(function(e){kg+=+e.w||0;rolls+=+e.r||0;});});
+  return {name:r.party||r.name||r.buyer||r.program||'(no name)',id:r.id,c:c.length,kg:kg,rolls:rolls};}
+function line(e){var a=info(e.before||e.after);
+  if(e.act!=='edit')return e.k==='p'?'':a.c+' cards, '+a.kg.toFixed(2)+' kg';
+  if(e.k!=='p'){var b=info(e.after);if(a.c!==b.c||a.kg!==b.kg||a.rolls!==b.rolls)return a.c+' → '+b.c+' cards, '+a.kg.toFixed(2)+' → '+b.kg.toFixed(2)+' kg, '+a.rolls+' → '+b.rolls+' rolls';}
+  var x=JSON.parse(e.before),y=JSON.parse(e.after);
+  return 'Changed: '+Object.keys(Object.assign({},x,y)).filter(function(f){return JSON.stringify(x[f])!==JSON.stringify(y[f]);}).join(', ');}
+function esc(v){return String(v).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
+
+function fixRolls(r){var ids=_getDeletedIds();(r.cards||[]).forEach(function(c){(c.entries||[]).forEach(function(e){
+  if(!e||typeof e.t!=='number')return;
+  while(ids.has(('e_'+r.id+'_'+e.t+'_'+Math.round((+e.w||0)*100)+'_'+(e.r||0)).replace(/[^\w-]/g,'_')))e.t++;});});}
+function restore(e){
+  check();
+  var r=JSON.parse(e.before), arr=lists()[e.k], i=arr.findIndex(function(x){return String(x.uid||x.id)===e.key;});
+  var cur=i<0?{}:arr[i], want=JSON.parse(e.before);
+  var fields=Object.keys(Object.assign({},cur,want)).filter(function(f){return f!=='updatedAt'&&f!=='id'&&f!=='uid'&&JSON.stringify(cur[f])!==JSON.stringify(want[f]);});
+  if(e.act==='edit'){if(i<0){showToast('This record was deleted. Restore the Deleted entry first.');return false;}
+    r.updatedAt=Date.now();fixRolls(r);arr[i]=r;}
+  else{ if(i>=0){showToast('This record already exists');return false;}
+    /* deleted ids stay blocked on every device, so a restored record needs a new one */
+    if(e.k==='p')r.id=Date.now().toString();
+    else{var n=getSafeNextSerial();r.id=String(n).padStart(4,'0');_bumpSerial(n+1);_markNewSession(r);}
+    fixRolls(r);arr.push(r);}
+  var mine=mem.find(function(x){return x.n===e.n;});
+  if(mine){mine.done=true;put(mine);}else db.ref(HP+'/meta/'+e.n+'/done').set(true).catch(function(){});
+  depth++;
+  try{save();if(e.k==='y')_syncYarnSessions();if(e.k==='p')_syncProfiles();}
+  finally{depth--;base=snap();}
+  if(e.act==='edit')setTimeout(function(){
+    var now=lists()[e.k].find(function(x){return String(x.uid||x.id)===e.key;})||{};
+    if(fields.some(function(f){return f!=='cards'&&JSON.stringify(now[f])!==JSON.stringify(want[f]);}))showToast('⚠ The restored value was overwritten. Close the app on other devices and try again.');
+  },5000);
+  try{_refreshVisibleScreen();}catch(x){}
+  showToast(e.act==='del'?'Restored as ID '+r.id:'Previous version restored');return true;
+}
+function render(){
+  var box=document.getElementById('lhBox'), rows=all().filter(function(e){return filt==='all'||e.act===filt;});
+  box.innerHTML='<header><b>History log, last 7 days</b><button data-x>Close</button></header>'+(refused?'<p>⚠ The online database refused the log. It is only on this device. Check the database rules for fc_v46_history.</p>':'')+'<nav>'+
+  [['all','All'],['del','Deleted'],['edit','Changed'],['add','Added']].map(function(f){return '<button data-f="'+f[0]+'" class="'+(filt===f[0]?'on':'')+'">'+f[1]+'</button>';}).join('')+'</nav><div class="lh-list">'+
+  (rows.map(function(e){return '<article class="'+e.act+'"><small>'+{del:'Deleted',edit:'Changed',add:'Added'}[e.act]+' '+KINDS[e.k]+', '+new Date(e.t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+'</small><b>'+esc(e.name)+(e.k==='p'?'':' (ID '+esc(e.rid)+')')+'</b><span>'+esc(e.txt||'')+'</span>'+
+  (e.done?'<em>Restored</em>':e.act!=='add'?'<button data-r="'+e.n+'">Restore</button>':'')+'</article>';}).join('')||'<p>Nothing here yet. New changes and deletes will appear in this list.</p>')+'</div>';
+}
+window._lhOpen=function(){
+  toggleStatusPanel(false);check();
+  var w=document.createElement('div');w.id='lhWrap';w.innerHTML='<div id="lhBox"></div>';document.body.appendChild(w);render();
+  w.onclick=function(ev){var t=ev.target,d=t.dataset;
+    if(t===w||'x' in d){w.remove();return;}
+    if(d.f){filt=d.f;render();}
+    if(d.r){t.outerHTML='<div class="lh-pw"><input type="password" inputmode="numeric" placeholder="Password"><button data-ok="'+d.r+'">Confirm restore</button></div>';w.querySelector('.lh-pw input').focus();}
+    if(d.ok){var inp=t.previousSibling;if(inp.value.trim()!==SESS_DELETE_PASSWORD){showToast('Wrong password');inp.value='';inp.focus();return;}
+      var m=all().find(function(x){return x.n===d.ok;}), own=mem.find(function(x){return x.n===d.ok;});if(!m)return;
+      var go=function(b){if(!b){showToast('Saved copy not found');return;}if(restore(Object.assign({},m,{before:b})))render();};
+      if(own&&own.before)go(own.before);else db.ref(HP+'/before/'+d.ok).once('value').then(function(s){go(s.val());}).catch(function(){showToast('Could not load from the database');});}
+  };
+};
+})();
+</script>
+<style>
+#lhWrap{position:fixed;inset:0;z-index:99999;background:rgba(10,20,45,.55);display:flex;align-items:flex-end;justify-content:center}
+#lhBox{--bg:#fff;--fg:#0f172a;--mu:#64748b;--ln:#e2e8f0;background:var(--bg);color:var(--fg);width:100%;max-width:560px;height:85%;border-radius:20px 20px 0 0;display:flex;flex-direction:column;padding:14px;box-sizing:border-box}
+body.dark-mode #lhBox{--bg:#111a2e;--fg:#e8eefc;--mu:#94a3b8;--ln:#26334f}
+#lhBox header,#lhBox nav,.lh-pw{display:flex;gap:8px;align-items:center}
+#lhBox header{justify-content:space-between;margin-bottom:10px}
+#lhBox button,#lhBox input{font:inherit;font-size:13px;padding:8px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--fg)}
+#lhBox nav button.on,#lhBox button[data-r],#lhBox button[data-ok]{background:#2747a8;color:#fff}
+.lh-list{overflow:auto;flex:1;margin-top:10px}
+.lh-list article{border:1px solid var(--ln);border-left:4px solid #2747a8;border-radius:10px;padding:10px;margin-bottom:8px;display:grid;gap:4px;justify-items:start}
+.lh-list article.del{border-left-color:#dc2626}.lh-list article.add{border-left-color:#16a34a}
+.lh-list small,.lh-list span,.lh-list p{color:var(--mu);font-size:12px}
+.lh-pw input{width:120px}
+</style>
 </body>
 </html>
