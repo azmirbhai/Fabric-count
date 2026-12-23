@@ -10030,6 +10030,7 @@ function confirmSessionPartyEdit() {
     }
 
     s.party = newParty;
+    delete s.linked;
     // A group session's groupMembers/groupId were configured for the OLD
     // party — carrying them over to an unrelated new party would leave the
     // session pointing at a group it no longer belongs to, so clear them.
@@ -15418,7 +15419,7 @@ function getAllNormsForProgram(programName) {
 //            and plain individual sessions
 function getSessionEffectiveParties(sess) {
     if (_sepMemo) {
-        const k = (sess.party || '') + '\u0002' + (sess.groupId || '') + '\u0002' + (sess.groupMembers ? sess.groupMembers.join('\u0001') : '');
+        const k = (sess.party || '') + '\u0002' + (sess.groupId || '') + '\u0002' + (sess.groupMembers ? sess.groupMembers.join('\u0001') : '') + '|' + (sess.linked || []).join(',');
         const hit = _sepMemo.get(k); if (hit) return hit;
         const r = _getSessionEffectivePartiesRaw(sess); _sepMemo.set(k, r); return r;
     }
@@ -15441,6 +15442,7 @@ function _getSessionEffectivePartiesRaw(sess) {
             (g.members || []).forEach(m => out.add(m.toLowerCase().trim()));
         }
     }
+    (sess.linked || []).forEach(n => out.add(n));
     out.add(partyNorm);
     return [...out];
 }
@@ -15453,7 +15455,7 @@ function getSessionProfiles(sess) {
     if (!sess) return [];
     let key;
     if (_gspCache) {
-        key = (sess.party || '') + '' + (sess.groupId || '') + '' + (sess.groupMembers ? sess.groupMembers.join('') : '');
+        key = (sess.party || '') + '' + (sess.groupId || '') + '' + (sess.groupMembers ? sess.groupMembers.join('') : '') + '|' + (sess.linked || []).join(',');
         const hit = _gspCache.get(key);
         if (hit) return hit;
     }
@@ -16043,7 +16045,7 @@ function _histSearchCtx() {
     return { byCard, eff: new Map() };        // eff: session party/group key → Set of "same group" party names
 }
 function _histEffSet(s, ctx) {
-    const key = [s.party || '', s.groupId || '', (s.groupMembers || []).join('\u0001')].join('\u0002');
+    const key = [s.party || '', s.groupId || '', (s.groupMembers || []).join('\u0001'), (s.linked || []).join('\u0001')].join('\u0002');
     let set = ctx.eff.get(key);
     if (!set) { set = new Set(getSessionEffectiveParties(s)); ctx.eff.set(key, set); }
     return set;
@@ -16594,6 +16596,66 @@ function renderProgramGroupSelectedChips() {
     ).join('');
 }
 
+/* ── Removing a party from a group ──
+   Every existing session (fabric and yarn) keeps its old links in s.linked, so balances,
+   delivered kg, rolls and yarn stay exactly as before. Only the NAME changes, on a
+   session holding just the removed party's cards. New sessions are fully separate. */
+function _planUngroup(g, remaining) {
+    const norm = v => String(v || '').toLowerCase().trim();
+    const keep = new Set(remaining.map(norm));
+    const plan = { removed: (g.members || []).filter(m => !keep.has(norm(m))), solo: [], shared: [], yarn: [] };
+    if (!plan.removed.length) return plan;
+    const gone = new Map(plan.removed.map(m => [norm(m), m]));
+    const gName = norm(g.name);
+    (yarnSessions || []).forEach(s => {
+        const eff = getSessionEffectiveParties(s);
+        if (eff.some(n => gone.has(n))) plan.yarn.push({ s, eff });
+    });
+    data.forEach(s => {
+        const eff = getSessionEffectiveParties(s);
+        if (!eff.some(n => gone.has(n))) return;
+        const found = new Set();
+        let unknown = false, weighed = false;
+        (s.cards || []).forEach(c => {
+            const has = !!(c.entries && c.entries.length);
+            if (has) weighed = true;
+            let m = profiles.filter(p => norm(p.cardName) === norm(c.name) && eff.includes(norm(p.party)) && norm(p.party) !== gName);
+            const same = m.filter(p => effCompany(p) === effCompany(s));
+            if (same.length) m = same;
+            if (m.length) m.forEach(p => found.add(norm(p.party)));
+            else if (has) { if (norm(s.party) !== gName) found.add(norm(s.party)); else unknown = true; }
+        });
+        const only = !unknown && found.size === 1 && (s.uid || weighed) ? gone.get([...found][0]) : null;
+        (only ? plan.solo : plan.shared).push({ s, eff, party: only });
+    });
+    return plan;
+}
+function _applyUngroup(plan, g, newName) {
+    const norm = v => String(v || '').toLowerCase().trim();
+    const gone = new Set(plan.removed.map(norm));
+    plan.solo.concat(plan.shared, plan.yarn).forEach(({ s, eff }) => { s.linked = [...new Set(eff)]; });
+    plan.solo.forEach(({ s, party }) => { s.party = party; s.groupId = null; s.groupMembers = null; });
+    plan.shared.forEach(({ s }) => { if (gone.has(norm(s.party)) || norm(s.party) === norm(g.name)) s.party = newName; });
+    if (plan.solo.length + plan.shared.length) save();
+    if (plan.yarn.length) _syncYarnSessions();
+}
+/* a renamed party must keep its old links */
+function _relinkParty(oldName, newName) {
+    const o = String(oldName || '').toLowerCase().trim(), n = String(newName || '').toLowerCase().trim();
+    let fab = 0, yarn = 0;
+    const fix = s => { if (!s.linked || !s.linked.includes(o)) return 0; s.linked = [...new Set(s.linked.map(x => x === o ? n : x))]; return 1; };
+    data.forEach(s => { fab += fix(s); });
+    (yarnSessions || []).forEach(s => { yarn += fix(s); });
+    if (fab) save();
+    if (yarn) _syncYarnSessions();
+}
+function _ungroupConfirm(plan, title, groupName) {
+    return confirm(title + '\n\nRemoving: ' + plan.removed.join(', ')
+        + '\n\n• ' + plan.solo.length + ' history session(s) will show the party\'s own name'
+        + '\n• ' + plan.shared.length + ' session(s) stay under "' + groupName + '"'
+        + '\n\nBalances and delivered totals of existing sessions stay the same.');
+}
+
 function savePartyGroup() {
     const name = document.getElementById('groupNameInp').value.trim();
     const err  = document.getElementById('groupNameErr');
@@ -16603,7 +16665,13 @@ function savePartyGroup() {
     const editId = document.getElementById('groupModalId').value;
     if (editId) {
         const idx = partyGroups.findIndex(g => g.id == editId);
-        if (idx !== -1) partyGroups[idx] = { ...partyGroups[idx], name, members: [..._groupSelectedMembers] };
+        if (idx !== -1) {
+            const old = partyGroups[idx], remaining = [..._groupSelectedMembers];
+            const plan = _planUngroup(old, remaining);   // worked out BEFORE the group changes
+            if (plan.removed.length && !_ungroupConfirm(plan, 'Update group "' + old.name + '"?', name)) return;
+            partyGroups[idx] = { ...old, name, members: remaining };
+            _applyUngroup(plan, old, name);
+        }
     } else {
         partyGroups.push({ id: Date.now().toString(), name, members: [..._groupSelectedMembers] });
     }
@@ -16637,8 +16705,10 @@ function saveProgramGroup() {
 function deletePartyGroup(id) {
     const g = partyGroups.find(x => x.id == id);
     if (!g) return;
-    if (!confirm('Delete group "' + g.name + '"?\n\nThis only removes the group. All sessions and profiles are kept.')) return;
+    const plan = _planUngroup(g, []);
+    if (!_ungroupConfirm(plan, 'Delete group "' + g.name + '"?', g.name)) return;
     partyGroups = partyGroups.filter(x => x.id != id);
+    _applyUngroup(plan, g, g.name);
     _syncGroups();
     _saveGroupsLocal();
     updatePartyUI();
@@ -17082,6 +17152,7 @@ function confirmRenameParty() {
     }
 
     // ── 2. All delivery sessions ──
+    _relinkParty(oldName, newName);
     let sessUpdated = 0;
     data.forEach(s => {
         if (s.party === oldName) { s.party = newName; sessUpdated++; }
@@ -18482,7 +18553,7 @@ function openProgramDetail(ids) {
     // stays identical to how the Yarn History screen computes it.
     const yarnRows = [];
     (yarnSessions || []).forEach(s => {
-        const sNorms = getAllNormsForParty(s.party || '');
+        const sNorms = getSessionEffectiveParties(s);
         if (!pNormsPd.some(n => sNorms.includes(n))) return;
         _sessPrograms(s).forEach(entry => {
             const norm = (entry.program || '').trim().toLowerCase();
