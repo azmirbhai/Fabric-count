@@ -6463,11 +6463,17 @@ let _profPushInFlight = false, _profPushQueued = false;
 // so no push can ever drop another device's cards; (2) _healProfilesIfNeeded()
 // below re-sends any card this device has that the server is missing.
 function _syncProfiles() {
+    try { _noteRemovedNames(); } catch (e) { console.warn(e); }
     _stampChangedProfiles();
-    localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
     _markStatsCacheDirty();
     _profPending = true;
-    localStorage.setItem(PEND_PROF_KEY, '1');
+    try {
+        localStorage.setItem(PEND_PROF_KEY, '1');
+        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+    } catch (e) {
+        console.error('Card list could not be stored on this device', e);
+        try { showToast('⚠ Storage full on this device. Keep the app open until cards upload', 6000); } catch (x) {}
+    }
     if (_profPushInFlight) { _profPushQueued = true; return; }
     // Offline: stay pending (no blind write queued inside Firebase). The reconnect
     // handler re-calls _syncProfiles() when _profPending is set.
@@ -7778,7 +7784,7 @@ function _applyProfileSnap(snap) {
         const merged = _mergeProfiles(profiles, p, false);
         profiles = merged;
         _resetProfSigs();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        try { localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles)); } catch (e) { console.error('Local save failed', e); }
         _markStatsCacheDirty();
         _refreshVisibleScreen();
         _lastSyncTime = Date.now();
@@ -7885,6 +7891,7 @@ async function _gomezProcessOne(id, item) {
     } catch (e) {
         out = { action: 'error', note: String(e && e.message || e).slice(0, 120) };
     }
+    if (out.action === 'created' || out.action === 'updated') await _gomezSaveConfirmed();   // throws = PDF stays queued and is retried
     out.file = item && item.name || '';
     out.at = Date.now();
     const clean = JSON.parse(JSON.stringify(out));      // Firebase rejects undefined
@@ -7892,6 +7899,112 @@ async function _gomezProcessOne(id, item) {
     await gomezLogRef.child(id).transaction(cur => cur ? undefined : clean);
     await gomezInboxRef.child(id).remove();
     return out;
+}
+async function _gomezSaveConfirmed() {
+    _syncProfiles();                                   // copy on this device first
+    const res = await profileRef.transaction(current => {
+        const server = current ? Object.values(current).filter(Boolean) : [];
+        return JSON.parse(JSON.stringify(_mergeProfiles(profiles, server, true)));
+    }, undefined, false);
+    if (!res.committed) throw new Error('Card not saved yet');
+}
+// Scans logged as added/updated whose card is not in the card list
+function _gomezMissing() {
+    if (!_profServerLoaded) return [];
+    const have = new Map(), seen = new Set();
+    profiles.forEach(p => { const c = _cardParts(p.cardName); if (!have.has(c.digitsNorm)) have.set(c.digitsNorm, []); have.get(c.digitsNorm).push(c.letters); });
+    return _gomezLog.filter(e => {
+        if (!e.card || !e.party || (e.action !== 'created' && e.action !== 'updated')) return false;
+        const c = _cardParts(e.card), key = c.letters + c.digitsNorm;
+        if (!c.digitsNorm || seen.has(key)) return false;
+        seen.add(key);
+        return !(have.get(c.digitsNorm) || []).some(l => !l || !c.letters || l === c.letters);
+    });
+}
+// Cards that have delivery entries but no profile (scanned or added by hand, then lost)
+function _deliveryMissing() {
+    if (!_profServerLoaded || !_serverValueReceived) return [];
+    const have = new Map();
+    const add = n => { const c = _cardParts(n); if (!have.has(c.digitsNorm)) have.set(c.digitsNorm, []); have.get(c.digitsNorm).push(c.letters); };
+    const has = n => { const c = _cardParts(n); return (have.get(c.digitsNorm) || []).some(l => !l || !c.letters || l === c.letters); };
+    profiles.forEach(p => add(p.cardName));
+    _gomezMissing().forEach(e => add(e.card));
+    const found = [];
+    (data || []).slice().reverse().forEach(sess => (sess.cards || []).forEach(c => {
+        if (c.name && sess.party && (c.entries || []).length && _cardParts(c.name).digitsNorm)
+            found.push({ id: 's:' + c.name + '|' + sess.party, card: c.name, party: sess.party, company: effCompany(sess) === 'KCS-BOTH' ? 'KCS-1' : effCompany(sess), fromDelivery: true, at: Math.min(...c.entries.map(x => +(x && x.t) || Infinity).filter(isFinite), Date.now()) });
+    }));
+    found.sort((a, b) => _cardParts(b.card).letters.length - _cardParts(a.card).letters.length);   // lettered names first
+    return found.filter(e => { if (has(e.card)) return false; add(e.card); return true; });
+}
+function _allMissing() { return _gomezMissing().concat(_deliveryMissing()); }
+let _dismissed = null, _autoBusy = false;
+const _dkey = n => String(n).toUpperCase().replace(/[^A-Z0-9]/g, '_');
+function _noteRemovedNames() {
+    if (!_profSig) return;
+    const names = new Map(profiles.map(p => [p.id, p.cardName])), u = {};
+    _profSig.forEach((sig, id) => {
+        const old = JSON.parse(sig).cardName;
+        if (old && names.get(id) !== old) u[_dkey(old)] = Date.now();
+        if (!names.has(id)) _profSig.delete(id);
+    });
+    if (!Object.keys(u).length) return;
+    Object.assign(_dismissed || {}, u);
+    db.ref('fc_gomez_dismissed').update(u).catch(() => {});
+}
+// same id on every device, so two open devices can never create duplicates
+function _restoreId(e) { return String(e.at || 1700000000000) + 'r' + _dkey(e.card); }
+async function _gomezAutoRestore() {
+    if (_autoBusy || _gomezBusy || !_dismissed || !_profServerLoaded || !_serverValueReceived || !_profTombReady || _isOfflineNow()) return;
+    const dead = _getDeletedProfIds();
+    const list = _allMissing().filter(e => {
+        const d = _dismissed[_dkey(e.card)];
+        return !(d && (e.fromDelivery || (e.at || 0) <= d)) && !dead.has(_restoreId(e));
+    });
+    if (!list.length) return;
+    _autoBusy = true;
+    try { list.forEach(_gomezAddFromLog); await _gomezFinishRestore(list.length + ' missing card' + (list.length > 1 ? 's' : '') + ' added back'); }
+    finally { _autoBusy = false; }
+}
+db.ref('fc_gomez_dismissed').on('value', s => { _dismissed = s.val() || {}; setTimeout(_gomezAutoRestore, 4000); });
+setInterval(_gomezAutoRestore, 15000);
+async function _gomezRestore(logId) {
+    const e = _allMissing().find(x => x.id === logId); if (!e) return;
+    const ok = await _fcConfirm('Restore ' + _esc(e.card) + '?', _esc(e.party) + (e.qty ? ' · ' + _esc(String(e.qty)) + ' kg' : '') + '<br><br>If you deleted this card yourself, press Cancel. Buyer, GSM and yarn details are not in the scan log, so add them afterwards.', 'Restore');
+    if (!ok || !_allMissing().some(x => x.id === logId)) return;
+    _gomezAddFromLog(e);
+    await _gomezFinishRestore(e.card + ' restored');
+}
+function _gomezAddFromLog(e) {
+    const autoCo = e.company || lookupCompanyByMachineNo(e.machine || '');
+    profiles.push({
+        id: _getDeletedProfIds().has(_restoreId(e)) ? Date.now() + 'r' + Math.random().toString(36).slice(2, 6) : _restoreId(e),
+        cardName: e.card, party: e.party, qty: Number(e.qty) || 0, program: e.program || '', fabricType: e.fabric || '', dia: e.machine || '',
+        reopenedAt: Date.now(), ...(e.fromDelivery ? {} : { src: 'gomez', gomezAt: e.at || Date.now() }), ...(autoCo ? { company: autoCo } : {})
+    });
+    if (!partyList.some(p => p.toLowerCase() === e.party.toLowerCase())) { partyList.push(e.party); _syncParties(); }
+}
+async function _gomezFinishRestore(msg) {
+    _markStatsCacheDirty(); _refreshVisibleScreen(); _gmlRender();
+    showToast('Saving…');
+    try { await _gomezSaveConfirmed(); showToast('✓ ' + msg, 5000); }
+    catch (err) { console.error(err); showToast('⚠ Not uploaded yet. Keep the app open and check the internet', 6000); }
+}
+async function _gomezRestoreAll() {
+    const list = _allMissing(); if (!list.length) return;
+    const ok = await _fcConfirm('Restore ' + list.length + ' cards?', '<b>' + list.map(e => _esc(e.card)).join(', ') + '</b><br><br>This includes any card you deleted on purpose. Buyer, GSM and yarn details are not restored.', 'Restore all');
+    if (!ok) return;
+    const now = _allMissing();                         // some may have synced in while the box was open
+    now.forEach(_gomezAddFromLog);
+    await _gomezFinishRestore(now.length + ' cards restored');
+}
+function _gomezMissingHint() {
+    const cont = document.getElementById('profListCont'), inp = document.getElementById('profSearchInp');
+    const q = ((inp && inp.value) || '').trim().toLowerCase();
+    if (!cont || q.length < 3) return;
+    cont.insertAdjacentHTML('afterbegin', _allMissing().filter(e => e.card.toLowerCase().includes(q)).slice(0, 3).map(e =>
+        '<div class="gml-row" style="border-left-color:#dc2626"><b>' + _esc(e.card) + '</b> ' + (e.fromDelivery ? 'has deliveries' : 'was scanned from Drive') + ' but is not in your cards.<br>'
+        + '<button class="gml-more" onclick="_gomezRestore(\'' + _esc(e.id).replace(/'/g, '&#39;') + '\')">Restore card</button></div>').join(''));
 }
 // remove a node that has no PDF in it (only a leftover claim), so it can never show up as an error again
 function _gomezDropGhost(id) {
@@ -8322,7 +8435,9 @@ function _gmlDayLabel(ts) {
 }
 function _gmlFiltered() {
     const q = _gmlQuery.trim().toLowerCase();
+    const lost = new Set(_gomezMissing().map(e => e.id));
     const out = _gomezLog.filter(e => {
+        if (_gmlFilter === 'missing' && !lost.has(e.id)) return false;
         if (_gmlFilter === 'new' && !(e.at > _gmlSeenAtOpen)) return false;
         if (_gmlFilter === 'created' && e.action !== 'created') return false;
         if (_gmlFilter === 'updated' && e.action !== 'updated') return false;
@@ -8344,8 +8459,9 @@ function _gmlRender(keepChips) {
     const col = { created: ['#dcfce7', '#15803d', 'ADDED'], updated: ['#dbeafe', '#1d4ed8', 'UPDATED'], skipped: ['#fef3c7', '#b45309', 'SKIPPED'], error: ['#fee2e2', '#b91c1c', 'ERROR'] };
     const list = _gmlFiltered(), shown = list.slice(0, _gmlLimit);
     let last = '';
+    const lost = new Set(_gomezMissing().map(e => e.id));
     const html = shown.map(e => {
-        const c = col[e.action] || col.skipped, day = _gmlDayLabel(e.at);
+        const c = lost.has(e.id) ? ['#fee2e2', '#b91c1c', 'NOT IN CARDS'] : col[e.action] || col.skipped, day = _gmlDayLabel(e.at);
         let h = ''; if (_gmlSort !== 'az' && day !== last) { last = day; h = '<div class="gml-day">' + _esc(day) + '</div>'; }
         const isNew = e.at > _gmlSeenAtOpen;
         const t = e.at ? new Date(e.at).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) + ' · ' + new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
@@ -8358,15 +8474,16 @@ function _gmlRender(keepChips) {
             + (e.card && e.file ? '<div class="gml-fname">' + _esc(e.file) + '</div>' : '')
             + (l2 ? '<div class="gml-r2">' + l2 + '</div>' : '')
             + '<div class="gml-r3">' + (isNew ? '<span class="gml-new">NEW</span>' : '') + '<span>' + _esc(t) + '</span>'
-            + (e.note ? '<span class="gml-note">' + _esc(e.note) + '</span>' : '') + link + '</div></div>';
+            + (e.note ? '<span class="gml-note">' + _esc(e.note) + '</span>' : '') + link + '</div>' + (lost.has(e.id) ? '<button class="gml-more" onclick="_gomezRestore(\'' + _esc(e.id) + '\')">Restore card</button>' : '') + '</div>';
     }).join('');
-    body.innerHTML = (html || '<div class="gml-empty">' + (_gomezLog.length ? 'Nothing matches.' : 'No files scanned from Drive yet.') + '</div>')
+    body.innerHTML = (_gmlFilter === 'missing' && _allMissing().length ? '<button class="gml-more" onclick="_gomezRestoreAll()">Restore all ' + _allMissing().length + ' cards (' + _deliveryMissing().length + ' from deliveries)</button>' : '') + (html || '<div class="gml-empty">' + (_gomezLog.length ? 'Nothing matches.' : 'No files scanned from Drive yet.') + '</div>')
         + (list.length > shown.length ? '<button class="gml-more" onclick="_gmlMore()">Show more (' + (list.length - shown.length) + ' left)</button>' : '');
     const chips = document.getElementById('gmlChips');
     if (chips) {
         const n = f => _gomezLog.filter(e => f === 'all' ? true : f === 'new' ? e.at > _gmlSeenAtOpen : f === 'created' ? e.action === 'created' : f === 'updated' ? e.action === 'updated' : (e.action === 'skipped' || e.action === 'error')).length;
         chips.innerHTML = [['all', 'All'], ['new', 'New'], ['created', 'Added'], ['updated', 'Updated'], ['issues', 'Need a look']]
-            .map(x => '<button class="gml-chip' + (_gmlFilter === x[0] ? ' on' : '') + '" onclick="_gmlSetFilter(\'' + x[0] + '\')">' + x[1] + ' ' + n(x[0]) + '</button>').join('');
+            .map(x => '<button class="gml-chip' + (_gmlFilter === x[0] ? ' on' : '') + '" onclick="_gmlSetFilter(\'' + x[0] + '\')">' + x[1] + ' ' + n(x[0]) + '</button>').join('')
+            + '<button class="gml-chip' + (_gmlFilter === 'missing' ? ' on' : '') + '" onclick="_gmlSetFilter(\'missing\')">Not in cards ' + _allMissing().length + '</button>';
     }
     const sc = document.getElementById('gmlSortChips');
     if (sc) sc.innerHTML = [['new', '⬇ Newest first'], ['old', '⬆ Oldest first'], ['az', 'A–Z card']]
@@ -8414,6 +8531,19 @@ function _gomezAutoFixBareNames() {
 }
 function _gomezScheduleFix(ms) { clearTimeout(_gomezFixTimer); _gomezFixTimer = setTimeout(_gomezAutoFixBareNames, ms || 1500); }
 
+let _rescan = null;
+db.ref('fc_gomez_rescan').on('value', s => { _rescan = s.val(); _rescanShow(); });
+function _rescanShow() {
+    const el = document.getElementById('rsStatus'), r = _rescan; if (!el) return;
+    el.textContent = !r ? '' : r.status === 'waiting' ? 'Waiting for the Drive script (up to 2 minutes). If this stays, update the script.'
+        : (r.status === 'done' ? '✓ Finished: ' : 'Rescanning: ') + (r.done || 0) + ' of ' + (r.total || 0) + ' PDFs · ' + (r.added || 0) + ' added · ' + (r.filled || 0) + ' completed' + (r.failed ? ' · could not read: ' + r.failed : '');
+}
+function _gomezRescan() {
+    const a = document.getElementById('rsFrom').value, b = document.getElementById('rsTo').value;
+    if (!a || !b || a > b) { showToast('Choose a From date and a later To date'); return; }
+    db.ref('fc_gomez_rescan').set({ id: Date.now(), from: new Date(a + 'T00:00:00').getTime(), to: new Date(b + 'T23:59:59').getTime(), status: 'waiting' })
+        .then(() => showToast('Rescan requested')).catch(() => showToast('⚠ Could not send the request'));
+}
 function _gomezOpenList() {
     const old = document.getElementById('gomezListModal'); if (old) old.remove();
     _gmlSeenAtOpen = _gomezSeenAt(); _gmlFilter = 'all'; _gmlQuery = ''; _gmlLimit = 40; _gmlSort = 'new';
@@ -8425,6 +8555,8 @@ function _gomezOpenList() {
         + '<button class="alt" title="Change the Drive folder link" onclick="_gomezFolderEdit()">✏</button></div>'
         + '<div class="gml-folder-edit" id="gmlFolderEdit"><input id="gmlFolderInp" placeholder="Paste the Drive folder link here" autocomplete="off">'
         + '<button onclick="_gomezFolderSave()">Save folder link</button></div>'
+        + '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:12px">From <input type="date" id="rsFrom" style="flex:1;min-width:0;padding:7px"> To <input type="date" id="rsTo" style="flex:1;min-width:0;padding:7px"></div>'
+        + '<button class="gml-more" style="margin-top:0" onclick="_gomezRescan()">Rescan these dates</button><div id="rsStatus" style="font-size:11.5px;margin-bottom:6px;max-height:60px;overflow:auto"></div>'
         + '<input class="gml-search" placeholder="Search file name, card, party…" oninput="_gmlSearch(this.value)" autocomplete="off">'
         + '<div class="gml-chips" id="gmlSortChips" style="margin-bottom:0"></div>'
         + '<div class="gml-chips" id="gmlChips"></div>'
@@ -8434,6 +8566,7 @@ function _gomezOpenList() {
     document.body.appendChild(m);
     _gomezFolderBtnRefresh();
     _gmlRender();
+    _rescanShow();
     // Opening the list counts as seeing it: closing it any way (✕, Done, tap outside) never brings these back
     _gomezMarkSeen(true);
 }
@@ -9646,7 +9779,7 @@ function _fmtTimeAMPM(ts) {
 // IS a Date.now()-based timestamp (see profile save/create paths), so it
 // doubles as a reliable creation time for every profile, old or new.
 function _profCreatedAt(p) {
-    return p.createdAt || (p.id ? parseInt(p.id, 10) : null);
+    return p.createdAt || parseInt(String(p.id || '').slice(0, 13), 10) || null;
 }
 
 /* ─── Machine No. → Floor/Company Map ────────────────────────────────
@@ -13031,7 +13164,7 @@ function pfQuick(mode) {
 
 function renderProfiles() {
     const _sc = _scopeOpen();
-    try { return _renderProfilesImpl(); } finally { _scopeClose(_sc); }
+    try { _renderProfilesImpl(); _gomezMissingHint(); } finally { _scopeClose(_sc); }
 }
 function _renderProfilesImpl() {
     const cont  = document.getElementById('profListCont');
