@@ -8089,7 +8089,7 @@ function runAutoCloseStale() {
 const PARTY_ALIAS_KEY = 'fc_gomez_party_alias';
 const partyAliasRef = db.ref('fc_gomez_party_alias');
 let _partyAlias = (() => { try { return JSON.parse(localStorage.getItem(PARTY_ALIAS_KEY) || '{}') || {}; } catch (e) { return {}; } })();
-partyAliasRef.on('value', s => { const v = s.val(); if (v && typeof v === 'object') { _partyAlias = Object.assign({}, _partyAlias, v); localStorage.setItem(PARTY_ALIAS_KEY, JSON.stringify(_partyAlias)); } });
+partyAliasRef.on('value', s => (window._lhRemote || (f => f()))(() => { const v = s.val(); if (v && typeof v === 'object') { _partyAlias = Object.assign({}, _partyAlias, v); localStorage.setItem(PARTY_ALIAS_KEY, JSON.stringify(_partyAlias)); } }));
 const PARTY_ALIASN_KEY = 'fc_gomez_party_alias_names';
 const partyAliasNamesRef = db.ref('fc_gomez_party_alias_names');
 let _partyAliasNames = (() => { try { return JSON.parse(localStorage.getItem(PARTY_ALIASN_KEY) || '{}') || {}; } catch (e) { return {}; } })();   // key → the Gomez spelling as typed / scanned
@@ -8762,11 +8762,11 @@ function _fixGarbageSerialIds() {
         })
         .catch(e => console.error('Serial-fix migration failed, will retry on next sync:', e));
 }
-partyRef.on('value', _applyPartySnap);
-partyBinRef.on('value', _applyBinSnap);
-groupRef.on('value', _applyGroupSnap);
-programGroupRef.on('value', _applyProgramGroupSnap);
-machineRef.on('value', _applyMachineSnap);
+partyRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyPartySnap(s)) : _applyPartySnap(s));
+partyBinRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyBinSnap(s)) : _applyBinSnap(s));
+groupRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyGroupSnap(s)) : _applyGroupSnap(s));
+programGroupRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyProgramGroupSnap(s)) : _applyProgramGroupSnap(s));
+machineRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyMachineSnap(s)) : _applyMachineSnap(s));
 yarnRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyYarnSnap(s)) : _applyYarnSnap(s));
 // Tombstone listener — syncs deleted session IDs from Firebase so that
 // a delete done on one device is respected by all other devices on next
@@ -10897,27 +10897,15 @@ function _updateUIBody() {
     document.getElementById('totalKg').textContent    = gKg.toFixed(2) + ' kg';
     document.getElementById('totalRolls').textContent = gRoll + ' rl';
 
-    // Challan Quantity — same "one per unique project + one per no-project
-    // card" logic as the PDF delivery report's own Total Challan Quantity
-    // (see startReportQueue/buildDeliveryPageHTML), applied live to this
-    // session so it doesn't require generating a report to see it.
-    const challanProjects = new Set();
-    let challanNoProject = 0;
+    // Challan Quantity — exactly what Generate Challans will print
     let totalDistKg = 0;
-    s.cards.forEach(c => {
-        const mp = sessProfs.find(p => p.cardName.toLowerCase().trim() === c.name.toLowerCase().trim());
-        const proj = _grpOf(mp);
-        if ((c.entries || []).some(e => e.noBill !== true)) { if (proj) challanProjects.add(proj); else challanNoProject++; }   // a card with only No Bill rolls gets no regular challan
-        (c.entries || []).forEach(e => { if (e.dist && e.w > 0) totalDistKg += e.w; });
-    });
-    const challanQty = challanProjects.size + challanNoProject;
-    const hasNoBillEntries = s.cards.some(c => (c.entries || []).some(e => e.noBill === true));
-    const totalChallanQty  = challanQty + (hasNoBillEntries ? 1 : 0);
+    s.cards.forEach(c => (c.entries || []).forEach(e => { if (e.dist && e.w > 0) totalDistKg += e.w; }));
+    const chQty = _challanCount(s);
     const cardsQty = s.cards.length;
     const distLine = document.getElementById('entryChallanDistLine');
     if (distLine) {
-        const noBillSuffix = hasNoBillEntries ? ` <span style="color:#ea580c;">(+1 No Bill)</span>` : '';
-        distLine.innerHTML = `Challan Qty: <b>${totalChallanQty}</b>${noBillSuffix}` +
+        const noBillSuffix = chQty.nb ? ` <span style="color:#ea580c;">(incl. ${chQty.nb} No Bill)</span>` : '';
+        distLine.innerHTML = `Challan Qty: <b>${chQty.total}</b>${noBillSuffix}` +
             `<br>Cards Qty: <b>${cardsQty}</b>` +
             (totalDistKg > 0 ? `<br>Distributed: <b>${totalDistKg.toFixed(2)} kg</b>` : '');
     }
@@ -19966,9 +19954,7 @@ function buildDeliveryPageHTML(s, pageCards, startIdx, pageNum, totalPages, gK, 
     if (getProject && lastProject !== undefined && lastProject !== '') closeGroup(pageCards.length);
 
     // Challan quantity = one challan per unique project + one per no-project card
-    const challanQty = challanSummary
-        ? challanSummary.projectNames.length + challanSummary.noProject
-        : null;
+    const challanQty = challanSummary ? _challanCount(s).total : null;
     // Per-real-party BIN lookup (mirrors the on-screen header's _sessionPartyBins())
     const _repBins = _sessionPartyBins(s);
     const _repBinHTML = !_repBins.length ? '' :
@@ -20992,6 +20978,13 @@ function _entryChallanFocusOut() {
 /* Programs (or projects) of this session that carry the SAME challan no. are one challan → one cell.
    Only when the party and company agree and the other system's numbers agree too, so one box never hides two different numbers.
    cardsOf(g) = the cards counted for this row. → array of arrays of groups, in screen order. */
+// How many challans Generate will print for this session (the Entry screen and Delivery Report both use this)
+function _challanCount(s) {
+    const groups = _buildChallanGroups(s), mode = _curMode();
+    const reg = _panelClusters(s, groups, g => _regCardsOf(g), false, mode).length;
+    const nb = _panelClusters(s, groups, g => _nbCardsOf(g), true, mode).length;
+    return { reg, nb, total: reg + nb };
+}
 function _panelClusters(s, groups, cardsOf, nb, mode) {
     const sp = getSessionProfiles(s), other = mode === 'g' ? 'e' : 'g';
     const idOf = c => { const q = sp.find(p => String(p.cardName || '').trim().toLowerCase() === String(c.name || '').trim().toLowerCase()); return effCompany(q || s) + '|' + String((q && q.party) || s.party || '').trim().toLowerCase(); };
@@ -30315,8 +30308,11 @@ function renderNoBillRolls() {
 </script>
 <script id="history-log">
 (function(){
-var WEEK=7*864e5, KINDS={s:'Fabric',y:'Yarn',p:'Profile'}, base=null, db_=null, mem=[], timer, filt='all';
-function lists(){return {s:data||[],y:yarnSessions||[],p:profiles||[]};}
+var WEEK=7*864e5, KINDS={s:'Fabric',y:'Yarn',p:'Card',n:'Party',b:'Party BIN / address',g:'Party group',q:'Program group',m:'Machine',a:'Party match rule'}, base=null, db_=null, mem=[], timer, filt='all', find='';
+function lists(){return {s:data||[],y:yarnSessions||[],p:profiles||[],g:partyGroups||[],q:programGroups||[],m:machineList||[],
+  n:(partyList||[]).map(function(x){return {id:x,name:x};}),
+  b:Object.keys(partyBins||{}).map(function(k){var v=partyBins[k];return {id:k,name:k,value:v};}),
+  a:Object.keys(_partyAlias||{}).map(function(k){return {id:k,name:k,to:_partyAlias[k]};})};}
 function snap(){var o={},L=lists();for(var k in L){o[k]=new Map();L[k].forEach(function(r){if(r&&r.id!=null)o[k].set(String(r.uid||r.id),JSON.stringify(r,function(n,v){return n==='updatedAt'?undefined:v;}));});}return o;}
 function tx(mode){return db_.transaction('log',mode).objectStore('log');}
 function put(e){e.sent=0;local(e);push(e);}
@@ -30331,7 +30327,7 @@ function add(act,k,key,before,after){
 var depth=0;
 window._lhRemote=function(fn){if(depth||!base)return fn();check();depth++;try{return fn();}finally{depth--;base=snap();}};
 var HP='fc_v46_history', refused=false, remote={};
-function meta(e){var a=info(e.before||e.after);return {n:e.n,t:e.t,act:e.act,k:e.k,key:e.key,name:String(a.name),rid:String(a.id),txt:line(e),done:!!e.done};}
+function meta(e){var a=info(e.before||e.after);return {n:e.n,t:e.t,act:e.act,k:e.k,key:e.key,name:String(a.name),nr:e.act==='ren',rid:String(a.id),txt:line(e),done:!!e.done};}
 function push(e){
   var t=e.t,u={};u['meta/'+e.n]=meta(e);if(e.before)u['before/'+e.n]=e.before;
   db.ref(HP).update(u).then(function(){refused=false;e.sent=t;local(e);}).catch(function(){refused=true;});
@@ -30339,6 +30335,10 @@ function push(e){
 function check(){
   if(!base||depth)return;var cur=snap();
   for(var k in cur){
+    if(k==='n'){ /* one name gone + one new = a rename */
+      var gone=[...base.n.keys()].filter(function(x){return !cur.n.has(x);}), come=[...cur.n.keys()].filter(function(x){return !base.n.has(x);});
+      if(gone.length===1&&come.length===1){add('ren','n',gone[0],base.n.get(gone[0]),cur.n.get(come[0]));continue;}
+    }
     base[k].forEach(function(v,key){if(!cur[k].has(key))add('del',k,key,v,null);else if(cur[k].get(key)!==v)add('edit',k,key,v,cur[k].get(key));});
     cur[k].forEach(function(v,key){if(!base[k].has(key))add('add',k,key,null,v);});
   }
@@ -30365,19 +30365,40 @@ rq.onupgradeneeded=function(){rq.result.createObjectStore('log',{keyPath:'n'});}
 rq.onsuccess=function(){db_=rq.result;var g=tx('readonly').getAll();g.onsuccess=function(){var early=mem;mem=g.result.concat(early).sort(function(a,b){return a.t-b.t;});early.forEach(local);prune();flush();};};}catch(x){}
 
 function info(j){var r=JSON.parse(j),c=r.cards||[],kg=0,rolls=0;c.forEach(function(x){(x.entries||[]).forEach(function(e){kg+=+e.w||0;rolls+=+e.r||0;});});
-  return {name:r.party||r.name||r.buyer||r.program||'(no name)',id:r.id,c:c.length,kg:kg,rolls:rolls};}
-function line(e){var a=info(e.before||e.after);
-  if(e.act!=='edit')return e.k==='p'?'':a.c+' cards, '+a.kg.toFixed(2)+' kg';
-  if(e.k!=='p'){var b=info(e.after);if(a.c!==b.c||a.kg!==b.kg||a.rolls!==b.rolls)return a.c+' → '+b.c+' cards, '+a.kg.toFixed(2)+' → '+b.kg.toFixed(2)+' kg, '+a.rolls+' → '+b.rolls+' rolls';}
-  var x=JSON.parse(e.before),y=JSON.parse(e.after);
-  return 'Changed: '+Object.keys(Object.assign({},x,y)).filter(function(f){return JSON.stringify(x[f])!==JSON.stringify(y[f]);}).join(', ');}
+  return {name:r.cardName?r.cardName+' · '+(r.party||''):r.party||r.name||(r.no?'Machine '+r.no:'')||r.buyer||r.program||r.id||'(no name)',id:r.id,c:c.length,kg:kg,rolls:rolls};}
+function short(v){return v===undefined||v===null||v===''?'(empty)':typeof v==='object'?'updated':String(v).slice(0,40);}
+function cardMap(r){var o={};(r.cards||[]).forEach(function(c){var t=o[c.name]||(o[c.name]={kg:0,r:0});(c.entries||[]).forEach(function(x){t.kg+=+x.w||0;t.r+=+x.r||0;});});return o;}
+function line(e){
+  var x=JSON.parse(e.before||e.after), sess=e.k==='s'||e.k==='y';
+  if(e.act==='ren')return 'Renamed: '+x.name+' → '+JSON.parse(e.after).name;
+  if(e.act!=='edit'){var a=info(e.before||e.after);return sess?a.c+' cards, '+a.kg.toFixed(2)+' kg':e.k==='p'?[x.qty?x.qty+' kg':'',x.program].filter(Boolean).join(' · '):'';}
+  var y=JSON.parse(e.after), out=[];
+  if(sess){var o=cardMap(x),n=cardMap(y);Object.keys(Object.assign({},o,n)).forEach(function(c){
+    if(!n[c])out.push(c+' removed ('+o[c].kg.toFixed(2)+' kg)');else if(!o[c])out.push(c+' added ('+n[c].kg.toFixed(2)+' kg)');
+    else if(o[c].kg!==n[c].kg||o[c].r!==n[c].r)out.push(c+': '+o[c].kg.toFixed(2)+' → '+n[c].kg.toFixed(2)+' kg, '+o[c].r+' → '+n[c].r+' rolls');});}
+  Object.keys(Object.assign({},x,y)).forEach(function(f){if(f!=='cards'&&JSON.stringify(x[f])!==JSON.stringify(y[f]))out.push(f+': '+short(x[f])+' → '+short(y[f]));});
+  return out.join('; ')||'Card details changed';}
 function esc(v){return String(v).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';';});}
 
 function fixRolls(r){var ids=_getDeletedIds();(r.cards||[]).forEach(function(c){(c.entries||[]).forEach(function(e){
   if(!e||typeof e.t!=='number')return;
   while(ids.has(('e_'+r.id+'_'+e.t+'_'+Math.round((+e.w||0)*100)+'_'+(e.r||0)).replace(/[^\w-]/g,'_')))e.t++;});});}
+function restoreSetting(e,r){
+  var i;
+  if(e.k==='n'){if(partyList.indexOf(r.name)<0)partyList.push(r.name);_syncParties();}
+  else if(e.k==='b'){_binPut(r.id,r.value);}
+  else if(e.k==='a'){_partyAlias[r.id]=r.to;partyAliasRef.child(r.id).set(r.to).catch(function(){});}
+  else{var arr=lists()[e.k];i=arr.findIndex(function(x){return String(x.id)===e.key;});if(i<0)arr.push(r);else arr[i]=r;
+    if(e.k==='g')_syncGroups();else if(e.k==='q')_syncProgramGroups();else{_syncMachines();_rebuildMachineMap();}}
+}
 function restore(e){
   check();
+  if('nbgqma'.indexOf(e.k)>=0){
+    depth++;try{restoreSetting(e,JSON.parse(e.before));}finally{depth--;base=snap();}
+    var own=mem.find(function(x){return x.n===e.n;});if(own){own.done=true;put(own);}else db.ref(HP+'/meta/'+e.n+'/done').set(true).catch(function(){});
+    try{_refreshVisibleScreen();}catch(x){}
+    showToast('Restored');return true;
+  }
   var r=JSON.parse(e.before), arr=lists()[e.k], i=arr.findIndex(function(x){return String(x.uid||x.id)===e.key;});
   var cur=i<0?{}:arr[i], want=JSON.parse(e.before);
   var fields=Object.keys(Object.assign({},cur,want)).filter(function(f){return f!=='updatedAt'&&f!=='id'&&f!=='uid'&&JSON.stringify(cur[f])!==JSON.stringify(want[f]);});
@@ -30401,15 +30422,16 @@ function restore(e){
   showToast(e.act==='del'?'Restored as ID '+r.id:'Previous version restored');return true;
 }
 function render(){
-  var box=document.getElementById('lhBox'), rows=all().filter(function(e){return filt==='all'||e.act===filt;});
+  var box=document.getElementById('lhBox'), rows=all().filter(function(e){return (filt==='all'||(e.act==='ren'?'edit':e.act)===filt)&&(e.name+' '+e.txt+' '+KINDS[e.k]).toLowerCase().indexOf(find.toLowerCase())>=0;}).slice(0,300);
   box.innerHTML='<header><b>History log, last 7 days</b><button data-x>Close</button></header>'+(refused?'<p>⚠ The online database refused the log. It is only on this device. Check the database rules for fc_v46_history.</p>':'')+'<nav>'+
-  [['all','All'],['del','Deleted'],['edit','Changed'],['add','Added']].map(function(f){return '<button data-f="'+f[0]+'" class="'+(filt===f[0]?'on':'')+'">'+f[1]+'</button>';}).join('')+'</nav><div class="lh-list">'+
-  (rows.map(function(e){return '<article class="'+e.act+'"><small>'+{del:'Deleted',edit:'Changed',add:'Added'}[e.act]+' '+KINDS[e.k]+', '+new Date(e.t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+'</small><b>'+esc(e.name)+(e.k==='p'?'':' (ID '+esc(e.rid)+')')+'</b><span>'+esc(e.txt||'')+'</span>'+
-  (e.done?'<em>Restored</em>':e.act!=='add'?'<button data-r="'+e.n+'">Restore</button>':'')+'</article>';}).join('')||'<p>Nothing here yet. New changes and deletes will appear in this list.</p>')+'</div>';
+  [['all','All'],['del','Deleted'],['edit','Changed'],['add','Added']].map(function(f){return '<button data-f="'+f[0]+'" class="'+(filt===f[0]?'on':'')+'">'+f[1]+'</button>';}).join('')+'</nav><input data-find placeholder="Search card, party, change" value="'+esc(find)+'"><div class="lh-list">'+
+  (rows.map(function(e){return '<article class="'+e.act+'"><small>'+{del:'Deleted',edit:'Changed',ren:'Changed',add:'Added'}[e.act]+' '+KINDS[e.k]+', '+new Date(e.t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+'</small><b>'+esc(e.name)+('sy'.indexOf(e.k)<0?'':' (ID '+esc(e.rid)+')')+'</b><span>'+esc(e.txt||'')+'</span>'+
+  (e.done?'<em>Restored</em>':e.act!=='add'&&!e.nr?'<button data-r="'+e.n+'">Restore</button>':'')+'</article>';}).join('')||'<p>Nothing here yet. New changes and deletes will appear in this list.</p>')+'</div>';
 }
 window._lhOpen=function(){
   toggleStatusPanel(false);check();
   var w=document.createElement('div');w.id='lhWrap';w.innerHTML='<div id="lhBox"></div>';document.body.appendChild(w);render();
+  w.addEventListener('change',function(ev){if('find' in ev.target.dataset){find=ev.target.value;render();}});
   w.onclick=function(ev){var t=ev.target,d=t.dataset;
     if(t===w||'x' in d){w.remove();return;}
     if(d.f){filt=d.f;render();}
