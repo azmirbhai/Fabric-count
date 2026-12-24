@@ -532,9 +532,10 @@ html[data-theme=dark] .att.warn .ai,html[data-theme=dark] .mdi{background:#3b2a0
 /* older saved bills with too many rows for standard size: compact, so one bill number is still one page */
 .pg.old .bg tbody tr{height:28px}.pg.old .bg tbody td .pn,.pg.old .bg tbody td .sub,.pg.old .bg tbody td .clr{line-height:1.12;margin-top:0}
 .pg .bg tbody td .pn,.pg .bg tbody td .pn .seg1{font-weight:800!important}
-.pg .bg th,.pg .bg tbody td{padding-left:2px;padding-right:2px}
-.pg .bg tfoot td{font-size:10px!important;padding:6px 2px}   /* a big total row was squeezing the Program column */
+.pg .bg th,.pg .bg tbody td{padding-left:6px;padding-right:6px}   /* clear space between the text and the half-height dividers */
+.pg .bg tfoot td{font-size:10px!important;padding:6px 6px}   /* small total font, so it does not squeeze the Program column */
 .pg.shot>img{display:block;width:100%;height:100%}
+.pg .bsum th,.pg .bsum td{padding-left:7px!important;padding-right:7px!important}
 </style></head><body class="first ld">
 <div id="app">
 <header><button type="button" class="hb0" onclick="goBackToFabric()" title="Back to Fabric Count" aria-label="Back to Fabric Count"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><img id="hlogo" alt=""><div class="ht"><b>KC Billing</b><span id="st">Loading…</span></div><button onclick="openCmd()" title="Search everything (Ctrl+K)" aria-label="Search everything"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button id="bpriv" onclick="togPriv()" title="Hide amounts" aria-label="Hide amounts" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.500 12 18.5 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button><button id="bthm" onclick="togTheme()" title="Switch light or dark" aria-label="Switch light or dark theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/></svg></button><button onclick="load(true)" title="Reload" aria-label="Reload"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 3.500v4h-4"/></svg></button><div id="ldbar"></div></header>
