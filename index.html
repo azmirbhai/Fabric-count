@@ -30458,5 +30458,36 @@ body.dark-mode #lhBox{--bg:#111a2e;--fg:#e8eefc;--mu:#94a3b8;--ln:#26334f}
 .lh-list small,.lh-list span,.lh-list p{color:var(--mu);font-size:12px}
 .lh-pw input{width:120px}
 </style>
+<script>
+/* Fast reconnect: only refreshes the Firebase connection. No data or merge logic here. */
+(function () {
+    let hiddenAt = 0, lastKick = 0, downSince = 0, connected = false, waiting = null;
+    const busy = () => {
+        try { return _dbPushInFlight || _profPushInFlight; } catch (e) { return false; }
+    };
+    function kick(tries) {
+        clearTimeout(waiting);
+        if (document.hidden || navigator.onLine === false) return;
+        // let a running upload finish first (wait up to 6 s)
+        if (busy() && tries < 3) { waiting = setTimeout(() => kick(tries + 1), 2000); return; }
+        if (Date.now() - lastKick < 5000) return;
+        lastKick = Date.now();
+        try { db.goOffline(); } finally { db.goOnline(); }
+    }
+    db.ref('.info/connected').on('value', s => { connected = s.val() === true; if (connected) downSince = 0; });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { hiddenAt = Date.now(); return; }
+        if (hiddenAt && (!connected || Date.now() - hiddenAt > 20000)) kick(0);
+    });
+    window.addEventListener('online', () => kick(0));
+    window.addEventListener('pageshow', e => { if (e.persisted) kick(0); });
+    // stuck disconnected while the app is open: retry now instead of waiting out Firebase's back-off
+    setInterval(() => {
+        if (connected || document.hidden || navigator.onLine === false) { downSince = 0; return; }
+        if (!downSince) downSince = Date.now();
+        else if (Date.now() - downSince > 15000) { downSince = 0; kick(0); }
+    }, 3000);
+})();
+</script>
 </body>
 </html>
