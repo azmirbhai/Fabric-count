@@ -7839,6 +7839,18 @@ function _gomezRenameBare(old, newName) {
     if (migrated) { try { save(); } catch (e) { console.warn('save after card rename failed', e); } }
     return migrated;
 }
+// Puts one scanned PDF's yarn colours on its saved card (nothing else changes). Returns 'updated' | 'same' | 'missing'
+function _applyYarnColors(d) {
+    const match = d && _findProfileByNum(d.cardNumber);
+    const i = match ? profiles.findIndex(p => p.id === match.id) : -1;
+    if (i < 0) return 'missing';
+    const old = profiles[i];
+    const rows = _yarnLocked(old) ? _yarnFillColors(old.yarnDetails, d.yarnDetails) : (d.yarnDetails || []);
+    const changed = _yarnLocked(old) ? rows.some((y, k) => y !== old.yarnDetails[k]) : rows.length > 0;
+    if (!changed) return 'same';
+    profiles[i] = { ...old, yarnDetails: rows, updatedAt: Date.now() };
+    return 'updated';
+}
 function _gomezAutoApply(d) {
     if (!d || !d.isGomez) return { action: 'skipped', note: 'Not a Gomez Program Card' };
     const ff = _profileFieldsFromScan(d);
@@ -7876,7 +7888,14 @@ async function _gomezProcessOne(id, item) {
     if (!item || !item.b64) { _gomezDropGhost(id); return null; }
     const _alive = async () => (await gomezInboxRef.child(id).child('name').once('value')).exists();
     if (!(await _alive())) return null;
-    if ((await gomezLogRef.child(id).once('value')).exists()) { gomezInboxRef.child(id).remove().catch(() => {}); return null; }
+    if ((await gomezLogRef.child(id).once('value')).exists()) {
+        try {
+            const raw = Uint8Array.from(atob(item.b64), c => c.charCodeAt(0));
+            const d = await _extractFromPdf(new File([raw], item.name || 'card.pdf', { type: 'application/pdf' }));
+            if (_applyYarnColors(d) === 'updated') await _gomezSaveConfirmed();
+        } catch (e) { console.warn('yarn colour refresh failed', item.name, e); }
+        gomezInboxRef.child(id).remove().catch(() => {}); return null;
+    }
     const res = await gomezInboxRef.child(id).child('claim').transaction(cur =>
         (cur && Date.now() - (cur.at || 0) < 180000) ? undefined : { by: _gomezDevId, at: Date.now() });
     if (!res.committed) return null;
@@ -8410,8 +8429,19 @@ function _gomezFolderEdit(show) {
     box.style.display = on ? 'block' : 'none';
     if (on) { const i = document.getElementById('gmlFolderInp'); if (i) { i.value = _gomezFolderUrl(); i.focus(); } }
 }
+var _scriptUrl = '';
+db.ref('fc_gomez_script_url').on('value', s => { _scriptUrl = s.val() || ''; });
+function _pokeScript() {   // start the Drive script now; its 1-minute trigger stays as the backup
+    if (_scriptUrl) fetch(_scriptUrl + '?t=' + Date.now(), { mode: 'no-cors' }).catch(() => {});
+}
 function _gomezFolderSave() {
-    const i = document.getElementById('gmlFolderInp'), u = _gomezFolderNormalize(i && i.value);
+    const i = document.getElementById('gmlFolderInp'), raw = String((i && i.value) || '').trim();
+    if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(raw)) {
+        db.ref('fc_gomez_script_url').set(raw).then(() => { i.value = ''; _gomezFolderEdit(false); showToast('✓ Instant rescan is on'); })
+            .catch(() => showToast('⚠ Could not save the link'));
+        return;
+    }
+    const u = _gomezFolderNormalize(raw);
     if (!u) { showToast('Paste the Drive folder link'); return; }
     try { localStorage.setItem(GOMEZ_FOLDER_KEY, u); } catch (e) {}
     try { db.ref(GOMEZ_FOLDER_KEY).set(u).catch(() => {}); } catch (e) {}
@@ -8467,6 +8497,7 @@ function _gmlRender(keepChips) {
         const t = e.at ? new Date(e.at).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }) + ' · ' + new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
         const link = e.id && /^[A-Za-z0-9_-]{20,}$/.test(e.id)
             ? '<a class="gml-open" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(e.id) + '/view" onclick="event.stopPropagation()">Open ↗</a>' : '';
+        const rsBtn = link ? _rescanOneBtn(e.id) : '';
         const l2 = [e.party ? _esc(e.party) : '', e.qty ? e.qty + ' kg' : '', e.program ? 'Program ' + _esc(e.program) : ''].filter(Boolean).join(' · ');
         return h + '<div class="gml-row' + (isNew ? ' new' : '') + '">'
             + '<div class="gml-r1">' + (e.card ? '<div class="gml-card">' + _esc(e.card) + '</div>' : '<div class="gml-file">' + _esc(e.file || '(no file name)') + '</div>')
@@ -8474,7 +8505,7 @@ function _gmlRender(keepChips) {
             + (e.card && e.file ? '<div class="gml-fname">' + _esc(e.file) + '</div>' : '')
             + (l2 ? '<div class="gml-r2">' + l2 + '</div>' : '')
             + '<div class="gml-r3">' + (isNew ? '<span class="gml-new">NEW</span>' : '') + '<span>' + _esc(t) + '</span>'
-            + (e.note ? '<span class="gml-note">' + _esc(e.note) + '</span>' : '') + link + '</div>' + (lost.has(e.id) ? '<button class="gml-more" onclick="_gomezRestore(\'' + _esc(e.id) + '\')">Restore card</button>' : '') + '</div>';
+            + (e.note ? '<span class="gml-note">' + _esc(e.note) + '</span>' : '') + rsBtn + link + '</div>' + (lost.has(e.id) ? '<button class="gml-more" onclick="_gomezRestore(\'' + _esc(e.id) + '\')">Restore card</button>' : '') + '</div>';
     }).join('');
     body.innerHTML = (_gmlFilter === 'missing' && _allMissing().length ? '<button class="gml-more" onclick="_gomezRestoreAll()">Restore all ' + _allMissing().length + ' cards (' + _deliveryMissing().length + ' from deliveries)</button>' : '') + (html || '<div class="gml-empty">' + (_gomezLog.length ? 'Nothing matches.' : 'No files scanned from Drive yet.') + '</div>')
         + (list.length > shown.length ? '<button class="gml-more" onclick="_gmlMore()">Show more (' + (list.length - shown.length) + ' left)</button>' : '');
@@ -8531,6 +8562,17 @@ function _gomezAutoFixBareNames() {
 }
 function _gomezScheduleFix(ms) { clearTimeout(_gomezFixTimer); _gomezFixTimer = setTimeout(_gomezAutoFixBareNames, ms || 1500); }
 
+var _rsOne = {};
+db.ref('fc_gomez_rescan_one').on('value', s => { _rsOne = s.val() || {}; _gmlRender(true); });
+function _rescanOne(id) {
+    db.ref('fc_gomez_rescan_one/' + id).set({ status: 'waiting', at: Date.now() })
+        .then(() => { _pokeScript(); showToast('Rescan requested'); }).catch(() => showToast('⚠ Could not send the request'));
+}
+function _rescanOneBtn(id) {
+    const st = (_rsOne[id] || {}).status;
+    const txt = { waiting: '⏳ Waiting…', updated: '✓ Updated', added: '✓ Added', same: '✓ No change', deleted: 'Deleted card', failed: '⚠ Failed' }[st] || '';
+    return '<span style="margin-left:auto;margin-right:10px;font-size:11px">' + txt + ' <button class="gml-chip" style="padding:4px 10px" onclick="event.stopPropagation();_rescanOne(\'' + id + '\')">↻ Rescan</button></span>';
+}
 let _rescan = null;
 db.ref('fc_gomez_rescan').on('value', s => { _rescan = s.val(); _rescanShow(); });
 function _rescanShow() {
@@ -8542,7 +8584,7 @@ function _gomezRescan() {
     const a = document.getElementById('rsFrom').value, b = document.getElementById('rsTo').value;
     if (!a || !b || a > b) { showToast('Choose a From date and a later To date'); return; }
     db.ref('fc_gomez_rescan').set({ id: Date.now(), from: new Date(a + 'T00:00:00').getTime(), to: new Date(b + 'T23:59:59').getTime(), status: 'waiting' })
-        .then(() => showToast('Rescan requested')).catch(() => showToast('⚠ Could not send the request'));
+        .then(() => { _pokeScript(); showToast('Rescan requested'); }).catch(() => showToast('⚠ Could not send the request'));
 }
 function _gomezOpenList() {
     const old = document.getElementById('gomezListModal'); if (old) old.remove();
@@ -13668,7 +13710,8 @@ function _parseGomezCard(items) {
             };
             const desc = [row.count, row.process, row.composition, row.fiber].filter(Boolean).join(' ');
             const info = [desc, row.brand, row.lot].filter(Boolean).join(' , ');
-            if (info) yarnDetails.push({ color: '', info });
+            const color = cellText(c['Color'], ' ').replace(/^(N\/A|-)$/i, '');
+            if (info) yarnDetails.push({ color, info });
         });
     }
 
@@ -13736,17 +13779,42 @@ function _profileFieldsFromScan(d) {
 function _hasErpData(p) { return !!p && (p.src === 'erp' || !!p.poNumber || !!p.demandCode); }
 // Yarn details come from the FIRST scan of a card and never change on a later scan (Gomez or ERP). A later scan only fills them in if the card has none yet.
 function _yarnLocked(old) { return !!old && Array.isArray(old.yarnDetails) && old.yarnDetails.length > 0; }
+// Card saved earlier without yarn colours → a new scan fills ONLY the blank colours (same yarn line), nothing else changes
+function _yarnFillColors(oldRows, newRows) {
+    const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9\/]/g, '');
+    const lot  = y => { const p = String((y && y.info) || '').split(','); const l = p.length > 1 ? norm(p[p.length - 1]) : ''; return l === 'n/a' ? '' : l; };
+    const fresh = (newRows || []).filter(n => n && n.color);
+    return (oldRows || []).map(o => {
+        if (!o || o.color) return o;
+        let hit = fresh.filter(n => norm(n.info) === norm(o.info));
+        if (!hit.length && lot(o)) hit = fresh.filter(n => lot(n) === lot(o));
+        const colours = [...new Set(hit.map(n => n.color))];
+        return colours.length === 1 ? { ...o, color: colours[0] } : o;
+    });
+}
+function _saveYarnColors(existing, newRows) {
+    if (!_yarnLocked(existing)) return;
+    const rows = _yarnFillColors(existing.yarnDetails, newRows);
+    const added = rows.filter((y, i) => y !== existing.yarnDetails[i]).length;
+    const at = profiles.findIndex(p => p.id === existing.id);
+    if (!added || at < 0) return;
+    profiles[at] = { ...profiles[at], yarnDetails: rows, lastModified: Date.now() };
+    _syncProfiles();
+    showToast('✓ ' + added + ' yarn colour' + (added !== 1 ? 's' : '') + ' saved to ' + existing.cardName);
+}
 function _mergeGomezIntoProfile(old, g) {
     // Gomez card, or a card made by hand for primary entry (no ERP data yet) → becomes/refreshes a Gomez card:
     // Gomez values win (empty ones never wipe), the party already on the card is kept so its deliveries stay linked.
     if (old.src === 'gomez' || !_hasErpData(old)) {
         const out = { ...old, party: old.party, src: 'gomez' };
         Object.keys(g).forEach(k => { if (k !== 'party' && !(k === 'yarnDetails' && _yarnLocked(old)) && !_isEmptyVal(g[k])) out[k] = g[k]; });
+        if (_yarnLocked(old)) out.yarnDetails = _yarnFillColors(old.yarnDetails, g.yarnDetails);
         return out;
     }
     // ERP-complete card → Gomez only fills what is still empty
     const out = { ...old };
     Object.keys(g).forEach(k => { if (k !== 'party' && _isEmptyVal(old[k]) && !_isEmptyVal(g[k])) out[k] = g[k]; });
+    if (_yarnLocked(old)) out.yarnDetails = _yarnFillColors(old.yarnDetails, g.yarnDetails);
     return out;
 }
 function _erpOverGomezMerge(old, erp) {
@@ -13756,6 +13824,7 @@ function _erpOverGomezMerge(old, erp) {
         if (_GOMEZ_KEEP_ON_ERP.indexOf(k) >= 0) return;
         if (!_isEmptyVal(erp[k])) out[k] = erp[k];
     });
+    if (_yarnLocked(old)) out.yarnDetails = _yarnFillColors(old.yarnDetails, erp.yarnDetails);
     out.src = 'erp';
     out.erpAt = Date.now();
     return out;
@@ -14940,7 +15009,7 @@ async function applyBulkChanges() {
                 const _merged = d.isGomez ? _mergeGomezIntoProfile(oldProf, formFields)
                               : (oldProf.src === 'gomez' ? _erpOverGomezMerge(oldProf, formFields)
                                                          : { ...oldProf, ...safeFormFields, src: 'erp',
-                                                             ...(_yarnLocked(oldProf) ? { yarnDetails: oldProf.yarnDetails } : {}) });
+                                                             ...(_yarnLocked(oldProf) ? { yarnDetails: _yarnFillColors(oldProf.yarnDetails, formFields.yarnDetails) } : {}) });
                 // Auto-detect company from machine no. (Gomez machine is kept, so use the merged one)
                 const autoCo = lookupCompanyByMachineNo(_merged.dia || oldProf.dia);
                 profiles[idx] = { ..._merged, cardName: cN, party: pN,
@@ -15113,6 +15182,7 @@ async function scanBatchCard(input) {
                 style, rollType, stitchLength, finishDia, extOpNo,
                 fabricNature, longDescription, yarnDetails } = _scanData;
         // Gomez card, or ERP card for a card that was created from Gomez → merge rules
+        _saveYarnColors(_findProfileByNum(cardNumber), yarnDetails);
         const _handledG = _scanGomezAware(_scanData, _findProfileByNum(cardNumber), status);
         if (!_handledG) {
 
@@ -15142,7 +15212,7 @@ async function scanBatchCard(input) {
         if (fabricNature)     document.getElementById('profFabricNature').value    = fabricNature;
         if (longDescription)  document.getElementById('profLongDescription').value = longDescription;
         { const _exY = _findProfileByNum(cardNumber);   // card already has yarn from its first scan → keep that, ignore this scan's yarn
-          if (_yarnLocked(_exY)) renderYarnDetailsRows(_exY.yarnDetails);
+          if (_yarnLocked(_exY)) renderYarnDetailsRows(_yarnFillColors(_exY.yarnDetails, yarnDetails));
           else if (yarnDetails && yarnDetails.length) renderYarnDetailsRows(yarnDetails); }
 
         // ── Auto-fill party from scanned BUYER NAME ──────────────────
