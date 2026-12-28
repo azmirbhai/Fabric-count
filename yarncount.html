@@ -6,8 +6,11 @@
 <meta name="theme-color" content="#17184b">
 <title>Sub Contract Yarn | Pro Inventory</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#f2f3f8;--card-bg:#fff;--field:#f6f7fb;--text:#15163a;--text-muted:#63668a;--border:#e3e4ee;
 --accent:#3b3fd8;--accent-soft:#ecedfd;--success:#0a7f55;--success-soft:#e2f5ec;--danger:#d0342c;--warning:#b56a00;--out:#c2500a;--out-soft:#fdeee2;
@@ -27,7 +30,9 @@ h3,h4{line-height:1.25}
 .topbar h1{font-size:21px;font-weight:800;font-stretch:112%;letter-spacing:-.3px}
 .topbar p{font-size:12px;color:var(--text-muted);font-weight:500}
 .icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--card-bg);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--text);cursor:pointer;flex-shrink:0}
-#offline-dot{width:9px;height:9px;border-radius:50%;background:#f5a524;box-shadow:0 0 0 4px rgba(245,165,36,.22)}
+#sync-pill{font-size:11px;font-weight:800;white-space:nowrap;border-radius:99px;padding:5px 10px;background:var(--accent-soft);color:var(--accent)}
+#sync-pill.wait{background:rgba(245,165,36,.2);color:var(--warning)}
+#sync-pill:empty{display:none}
 .content-area{padding:4px 14px 8px}
 .tab-page{display:none}.tab-page.active{display:block;animation:rise .2s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}}
@@ -147,8 +152,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)!
 textarea.yarn-info{resize:none;min-height:60px;field-sizing:content}
 .grid-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 #f-lot{font-size:19px;font-weight:800;font-stretch:88%;letter-spacing:.3px}
-#f-qty,#f-bag,#f-loose{font-size:24px;font-weight:800;font-stretch:90%;min-height:60px}
-#f-qty::placeholder,#f-bag::placeholder,#f-loose::placeholder{font-size:18px}
+#f-qty,#f-bag,#f-full,#f-loose{font-size:24px;font-weight:800;font-stretch:90%;min-height:60px}
+#f-qty::placeholder,#f-bag::placeholder,#f-full::placeholder,#f-loose::placeholder{font-size:18px}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px;padding-bottom:2px}
 .chips button{background:var(--accent-soft);border-color:transparent;color:var(--accent);min-height:36px}
 .qchips-label{font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px}
@@ -208,7 +213,16 @@ textarea.yarn-info{resize:none;min-height:60px;field-sizing:content}
 .ec-type{font-size:12px;font-weight:700;margin-left:7px;color:var(--success)}.ec.out .ec-type{color:var(--out)}
 .ec-qty{font-size:17px;font-weight:800;white-space:nowrap;text-align:right;color:var(--success)}.ec.out .ec-qty{color:var(--out)}
 .ec-qty small{display:block;font-size:11px;font-weight:600;color:var(--text-muted)}
-.ec-who{font-weight:700;margin-top:6px;overflow-wrap:anywhere}
+.ec-who{font-weight:700;font-size:14.5px;margin-top:8px;overflow-wrap:anywhere}
+.ec-fig{text-align:right}
+.ec-bags{font-size:17px;font-weight:800;color:var(--text);white-space:nowrap;margin-top:2px}
+.ec-lot{display:inline-flex;align-items:center;gap:9px;max-width:100%;min-height:42px;margin-top:8px;padding:5px 13px;border:2px solid #3538c9;border-radius:12px;background:#e6e7fd;color:#20228f;font-family:inherit;text-align:left;cursor:pointer}
+.ec-lot small{font-size:11px;font-weight:700;text-transform:uppercase}
+.ec-lot b{font-size:21px;font-weight:800;overflow-wrap:anywhere;min-width:0}
+.ec-lot i{font-size:12px}
+[data-theme="dark"] .ec-lot{background:#282a58;border-color:#a9acff;color:#e2e3ff}
+.ec-doc{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:9px;font-size:13px;color:var(--text-muted)}
+.ec-doc b{font-size:14.5px;font-weight:800;color:var(--text)}
 .ec-sub{font-size:11.5px;color:var(--text-muted);margin-top:4px;overflow-wrap:anywhere}
 .ec-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
 .ec-tags span{font-size:11px;font-weight:600;background:var(--field);border-radius:7px;padding:3px 8px;overflow-wrap:anywhere}
@@ -307,9 +321,9 @@ mark{background:#ffe98a;color:#15163a;border-radius:3px}
 
 /* the three boxes that matter */
 .hlg label{color:var(--c);font-weight:800}
-.form-group.hlg input,.be-row [id^=be-lot-],.be-row [id^=be-qty-],.be-row [id^=be-bag-],.be-row [id^=be-loose-]{background:var(--s);border:2px solid var(--c);color:var(--text)}
-.be-row [id^=be-lot-]{--c:#3538c9;--s:#e6e7fd}.be-row [id^=be-qty-]{--c:#08714b;--s:#dcf4e8}.be-row [id^=be-bag-],.be-row [id^=be-loose-]{--c:#8a5200;--s:#fdefd2}
-[data-theme="dark"] .be-row [id^=be-lot-]{--c:#a9acff;--s:#282a58}[data-theme="dark"] .be-row [id^=be-qty-]{--c:#4fdca2;--s:#103528}[data-theme="dark"] .be-row [id^=be-bag-],[data-theme="dark"] .be-row [id^=be-loose-]{--c:#f3bb55;--s:#3a2b0d}
+.form-group.hlg input,.be-row [id^=be-lot-],.be-row [id^=be-qty-],.be-row [id^=be-bag-],.be-row [id^=be-loose-],.be-row [id^=be-full-]{background:var(--s);border:2px solid var(--c);color:var(--text)}
+.be-row [id^=be-lot-]{--c:#3538c9;--s:#e6e7fd}.be-row [id^=be-qty-]{--c:#08714b;--s:#dcf4e8}.be-row [id^=be-bag-],.be-row [id^=be-loose-],.be-row [id^=be-full-]{--c:#8a5200;--s:#fdefd2}
+[data-theme="dark"] .be-row [id^=be-lot-]{--c:#a9acff;--s:#282a58}[data-theme="dark"] .be-row [id^=be-qty-]{--c:#4fdca2;--s:#103528}[data-theme="dark"] .be-row [id^=be-bag-],[data-theme="dark"] .be-row [id^=be-loose-],[data-theme="dark"] .be-row [id^=be-full-]{--c:#f3bb55;--s:#3a2b0d}
 .form-group.hlg input.error{border-color:var(--danger)}
 .cone-note{display:none;margin:0 0 12px;font-size:12px;font-weight:700;color:var(--text-muted)}
 .tick{display:flex;align-items:center;gap:9px;min-height:36px;margin-bottom:8px;font-size:13.5px;font-weight:700;cursor:pointer}
@@ -317,7 +331,7 @@ mark{background:#ffe98a;color:#15163a;border-radius:3px}
 .qgrid,.ratios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .q-cone{display:none}
 .coneson .q-cone{display:block}
-.coneson .qgrid .q-kg{grid-column:1/-1;order:3}
+.coneson .qgrid .q-cone{order:-1}
 .be-row .qgrid>.be-field,.be-row .ratios>.be-field{margin-bottom:10px}
 .dd-item small{margin-left:auto;font-size:10.5px;font-weight:800;color:var(--program)}
 
@@ -545,6 +559,14 @@ select.pill-btn{color:var(--text);font-family:inherit}
 #nav-add.active i{width:48px;height:27px;border-radius:99px;font-size:17px;margin:0;border:0}
 [data-theme="dark"] .btn-save,[data-theme="dark"] #nav-add:not(.active) i{background:#5257e0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* card layout, recent filter, quiet loose-cone inputs */
+.ec-id{min-width:0}.ec-id .ec-lot{margin-top:8px}
+.ec .ec-qty{font-size:25px}.ec .ec-bags{font-size:14px;font-weight:700;color:var(--text-muted)}
+#recent-search{width:100%;min-height:46px;padding:10px 13px 10px 43px;border-radius:12px;border:1.5px solid var(--border);background:var(--card-bg);color:var(--text);font:inherit}
+.tick{width:fit-content}
+#f-full,#f-loose,.be-row .q-cone input[id]{min-height:40px;padding:7px 11px;font-size:16px;font-weight:600;background:var(--field);border:1.5px solid var(--border)}
+#f-full::placeholder,#f-loose::placeholder{font-size:14px}
+.q-cone label{color:var(--text-muted)!important;font-size:11.5px!important}
 </style>
 </head>
 <body data-theme="light">
@@ -692,7 +714,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
   <div class="suggest-box" id="be-suggest-party"></div>
 </div>
 <div class="be-field" style="margin-bottom:0;">
-  <label class="be-label">Challan / Req No.</label>
+  <label class="be-label" id="be-ref-label">Challan No.</label>
   <input type="text" id="be-ref" class="be-input" placeholder="Challan number">
 </div>
 </div>
@@ -754,7 +776,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 <header class="topbar">
 <div><h1 id="page-title">Sub Contract Yarn</h1><p id="page-sub">KCL inventory</p></div>
 <div style="display:flex;gap:8px;align-items:center;">
-<div id="offline-dot" style="display:none;" title="Offline"></div>
+<div id="sync-pill" role="status">Loading…</div>
 <button type="button" class="icon-btn" onclick="openFinder()" aria-label="Find a party or lot"><i class="fas fa-magnifying-glass"></i></button>
 <button type="button" class="icon-btn" onclick="toggleTheme()" aria-label="Switch light or dark"><i class="fas fa-moon" id="theme-icon"></i></button>
 </div>
@@ -834,7 +856,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 </select>
 
 <section class="fsec">
-<h4>Party and challan</h4>
+<h4>Party details</h4>
 <div class="form-group"><label>Party name</label>
 <input type="text" id="f-party" oninput="showSuggest(this,'party');updateLiveBalance();renderQuickLots();updateLotBalance();" onfocus="showSuggest(this,'party')" placeholder="Type or select party" autocomplete="off">
 <div class="suggest-box" id="suggest-party"></div>
@@ -843,7 +865,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 <div class="live-bal-box" id="live-bal-box" style="display:none;"><span>Party balance</span><b id="live-bal-val">0.00 KG</b></div>
 <div class="grid-2">
 <div class="form-group"><label>Date</label><input type="date" id="f-date"><button type="button" id="f-date-note" class="date-note" onclick="useToday()">Not today. Use today</button></div>
-<div class="form-group"><label>Challan / Req no.</label><input type="text" id="f-ref" placeholder="Number"></div>
+<div class="form-group"><label id="f-ref-label">Challan No.</label><input type="text" id="f-ref" placeholder="Challan number"></div>
 </div>
 <div class="form-group"><label>Location / floor</label><select id="f-location"></select></div>
 </section>
@@ -887,6 +909,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 <div class="qgrid">
 <div class="form-group hlg k-rec q-kg"><label>Quantity (kg)</label><input type="text" inputmode="text" id="f-qty" oninput="yarnInput(0,this)" onblur="evalQtyOnBlur()" placeholder="12*3+5"></div>
 <div class="form-group hlg k-bag"><label>Total bags</label><input type="number" step="any" inputmode="decimal" id="f-bag" oninput="yarnInput(0,this)" onfocus="selectAuto(this)" onblur="yarnShow(0)" placeholder="0"></div>
+<div class="form-group hlg k-bag q-cone"><label>Bags</label><input type="text" inputmode="decimal" id="f-full" oninput="yarnSet(0,this)" placeholder="0" autocomplete="off"></div>
 <div class="form-group hlg k-bag q-cone"><label>Cones</label><input type="text" inputmode="decimal" id="f-loose" oninput="yarnSet(0,this)" placeholder="0" autocomplete="off"></div>
 </div>
 <div id="f-cone-note" class="cone-note"></div>
@@ -914,6 +937,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 </form>
 </div>
 <div class="section-title">Recent entries</div>
+<div class="search-bar-wrap"><i class="fas fa-search"></i><input type="text" id="recent-search" oninput="recentPage=1;renderRecentEntries()" placeholder="Lot, party, yarn, #SL, today…" autocomplete="off" aria-label="Filter recent entries"></div>
 <div id="recent-list"></div>
 </div>
 
@@ -946,7 +970,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 <input type="text" id="rep-lot" oninput="forceUppercase(this);showSuggest(this,'lot')" onfocus="showSuggest(this,'lot')" placeholder="Any lot" autocomplete="off" style="text-transform:uppercase;">
 <div class="suggest-box" id="suggest-lot-rep"></div>
 </div>
-<div class="form-group"><label>Challan / Req no.</label>
+<div class="form-group"><label>Challan / Req / GP</label>
 <input type="text" id="rep-ref" oninput="showSuggest(this,'ref')" onfocus="showSuggest(this,'ref')" placeholder="Any" autocomplete="off">
 <div class="suggest-box" id="suggest-ref-rep"></div>
 </div>
@@ -1087,7 +1111,7 @@ select.pill-btn{color:var(--text);font-family:inherit}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import {
-  getFirestore, collection, addDoc, doc, updateDoc, deleteDoc,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, doc, updateDoc, deleteDoc,
   onSnapshot, query, orderBy, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
@@ -1101,8 +1125,19 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+// The entries are kept on the phone: the app opens from that copy and only then checks the server
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 const colRef = collection(db, "yarn_data");
+
+// A write lands on the phone at once and uploads by itself, so the screen never waits for the network.
+// send() resolves when the change shows up here; a later refusal by the server is reported.
+let landing = [];
+const landed = () => new Promise(done => { landing.push(done); setTimeout(done, 1500); });
+function send(write, what){
+  const done = landed();
+  write().catch(e => { console.error(e); showToast(`Server refused it. NOT saved: ${what}`, 'error', 12000); });
+  return done;
+}
 
 /* ─── Fabric Link (read-only, non-blocking) ────────────────────────
    Wrapped in a self-calling async function so the dynamic import
@@ -1410,7 +1445,7 @@ window.pickFabricLot = enc => {
   switchTab('add');
   const own = latestOwnEntry(e.lot, e.party);
   const pick = f => e[f] || ownValue(own, f);
-  ['f-qty','f-bag','f-kgperbag','f-conesperbag','f-loose','f-remarks'].forEach(id=>{ const el=document.getElementById(id); el.value=''; forget(el); });
+  ['f-qty','f-bag','f-kgperbag','f-conesperbag','f-full','f-loose','f-remarks'].forEach(id=>{ const el=document.getElementById(id); el.value=''; forget(el); });
   document.getElementById('f-party').value = e.party;
   document.getElementById('f-lot').value = e.lot;
   setAuto('f-count', pick('count'), true);
@@ -1631,7 +1666,7 @@ window.rlApply = async () => {
         Object.keys(data).forEach(f=>{ back[f] = item[f] ?? ''; });
         partUndo.push({ docId, back });
       });
-      await batch.commit();
+      await send(()=>batch.commit(), `replacing ${part.length} entries`);
       undo.push(...partUndo);
     }
     rlDraft = null;
@@ -1649,7 +1684,7 @@ async function rlUndo(undo){
     for(let a=0; a<undo.length; a+=400){
       const batch = writeBatch(db);
       undo.slice(a,a+400).forEach(u=>batch.update(doc(db,'yarn_data',u.docId), u.back));
-      await batch.commit();
+      await send(()=>batch.commit(), 'undo');
     }
     showToast('Old information restored','success');
     if(document.getElementById('overlay-replace').style.display==='flex') renderReplaceLots();
@@ -1974,6 +2009,16 @@ function hl(text, words){
   const re = new RegExp('('+list.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi');
   return String(text??'').split(re).map((p,i)=>i%2?`<mark>${fEsc(p)}</mark>`:fEsc(p)).join('');
 }
+// The paper number is named by where the yarn goes
+const refName = (location, type) => /KCS/i.test(location||'') ? 'Gate Pass' : type==='Delivery' && /Hasan|Mannan/i.test(location||'') ? 'Req' : 'Challan';
+function paintRefNames(){
+  [['f-ref-label','f-ref','f-location','f-type'],['be-ref-label','be-ref','be-location','be-type']].forEach(([label,box,loc,type])=>{
+    const name = refName(document.getElementById(loc).value, document.getElementById(type).value);
+    document.getElementById(label).textContent = name+' No.';
+    document.getElementById(box).placeholder = name+' number';
+  });
+}
+['f-location','be-location'].forEach(id=>document.getElementById(id).addEventListener('change', paintRefNames));
 const slBadge = (n, marks, small) => `<span class="sl-badge${small?' sm':''}">#${hl(n??'?', marks)}</span>`;
 
 // One card per saved entry: the essentials first, the rest on tap
@@ -1983,7 +2028,10 @@ function entryCard(f, opt={}){
   const y = L ? yarnOf(L) : {};
   const val = k => { const v = ownValue(f,k)||y[k]; return v ? hl(v,q) : ''; };
   const per = perBagOf(f);
-  const bags = bag ? `${bagText(bag)} bag${bag===1?'':'s'}${per?` · <span class="chip k-bag">${nf(per,per%1?2:0)} kg/bag</span>`:''}` : '';
+  // 50 kg is a bag, any other weight a carton
+  const unit = per && Math.abs(per-50)>0.01 ? 'ctn' : 'bag';
+  const perChip = bag && per ? `<span class="chip k-bag">${nf(per,per%1?2:0)} kg/${unit}</span>` : '';
+  const lotArgs = `decodeURIComponent('${fArg(f.party||'')}'),decodeURIComponent('${fArg(f.lot||'')}')`;
   const flags = [];
   if(m.after < -0.01) flags.push('<span class="chip k-neg">Balance minus</span>');
   const others = (m.twins||[]).filter(x=>x!==f);
@@ -1993,23 +2041,24 @@ function entryCard(f, opt={}){
   kv('Party', fEsc(f.party));
   kv('Lot', fEsc(f.lot) + (L && L.rounds>1 ? ' · '+nthTime(L.round) : ''));
   kv('Lot balance', `${nf(m.before)} → ${nf(m.after)} kg`);
-  if(m.challan && m.challan.length>1) kv('Whole challan', nf(m.challan.reduce((s,x)=>s+(+x.qty||0),0))+' kg');
+  if(m.challan && m.challan.length>1) kv('Whole '+refName(f.location,f.type).toLowerCase(), nf(m.challan.reduce((s,x)=>s+(+x.qty||0),0))+' kg');
   const entered = new Date(f.timestamp);
   kv('Entered', `${formatDisplayDate(isoOf(entered))}, ${entered.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`);
   if(f.editHistory?.length) kv('Edited', f.editHistory.length+' time'+(f.editHistory.length===1?'':'s'));
   const chips = chip('k-count','Count',val('count')) + chip('k-brand','Brand',val('brand')) + chip('k-color','Color',val('color'));
   return `<div class="ec ${inward?'in':'out'}" onclick="event.stopPropagation();this.classList.toggle('open')">
     <div class="ec-top">
-      <div>${slBadge(f.slNo,q)}<span class="ec-type">${inward?'↓ Received':'↑ Delivered'}</span></div>
-      <div class="ec-qty">${inward?'+':'−'}${nf(qty)} kg</div>
+      <div class="ec-id"><div>${slBadge(f.slNo,q)}<span class="ec-type">${inward?'↓ Received':'↑ Delivered'}</span></div>
+        ${opt.noLot?'':`<button type="button" class="ec-lot" onclick="event.stopPropagation();openLot(${lotArgs})"><small>Lot</small><b>${hl(f.lot,q)}</b><i class="fas fa-chevron-right"></i></button>`}</div>
+      <div class="ec-fig"><div class="ec-qty">${inward?'+':'−'}${nf(qty)} kg</div>${bag?`<div class="ec-bags">${bagText(bag)} ${unit}${bag===1?'':'s'}</div>`:''}</div>
     </div>
-    ${opt.showParty?`<div class="ec-who">${hl(f.party,q)} ${chip('k-lot','Lot',hl(f.lot,q))}</div>`:''}
-    <div class="ec-line">${floorTag(f.location,q)}<span>${formatDisplayDate(f.date)}</span>${bags?`<span>${bags}</span>`:''}${f.looseCones && !/cone/i.test(f.remarks||'')?`<span>${fEsc(f.fullBags||0)} bags ${fEsc(f.looseCones)} cones · ${fEsc(f.conesPerBag)}/bag</span>`:f.cones && !f.looseCones?`<span>${fEsc(f.cones)} cones · ${fEsc(f.conesPerBag)}/bag</span>`:''}</div>
-    ${f.ref||progList(f).length?`<div class="ec-line">${f.ref?`<span>Challan <b>${hl(f.ref,q)}</b></span>`:''}${progList(f).map(p=>`<span style="color:var(--program);font-weight:700">Prog ${hl(p,q)}</span>`).join('')}</div>`:''}
+    ${opt.showParty?`<div class="ec-who">${hl(f.party,q)}</div>`:''}
+    ${chips?`<div class="chips-line">${chips}</div>`:''}
+    <div class="ec-doc">${f.ref?`<span>${refName(f.location,f.type)} No. <b>${hl(f.ref,q)}</b></span>`:''}<b>${formatDisplayDate(f.date)}</b></div>
+    <div class="ec-line">${floorTag(f.location,q)}${perChip}${progList(f).map(p=>`<span style="color:var(--program);font-weight:700">Prog ${hl(p,q)}</span>`).join('')}${f.looseCones && !/cone/i.test(f.remarks||'')?`<span>${fEsc(f.fullBags||0)} bags ${fEsc(f.looseCones)} cones · ${fEsc(f.conesPerBag)}/bag</span>`:f.cones && !f.looseCones?`<span>${fEsc(f.cones)} cones · ${fEsc(f.conesPerBag)}/bag</span>`:''}</div>
     ${f.remarks?`<div class="ec-line">📝 ${hl(f.remarks,q)}</div>`:''}
     <div class="ec-foot"><span>${flags.join(' ')}</span><span>Left <b class="${m.after<-0.01?'neg':''}">${nf(m.after)} kg</b> <i class="fas fa-chevron-down"></i></span></div>
     <div class="ec-more" onclick="event.stopPropagation()">
-      ${chips?`<div class="chips-line" style="margin:0 0 6px">${chips}</div>`:''}
       ${rows.join('')}
       <div class="recent-actions">
         <div class="recent-act edit-act" onclick="editEntry(${f.timestamp})"><i class="fas fa-edit"></i> Edit</div>
@@ -2036,6 +2085,8 @@ function lotRow(L, marks, click){
   </div>`;
 }
 window.openLot = (party, lot) => {
+  document.getElementById('finder').style.display = 'none';
+  if(document.getElementById('overlay-program-detail').style.display==='flex') closeProgramDetails();
   _partyQuery = 'lot:'+sFlat(lot);
   showPartyDetails(party);
 };
@@ -2146,14 +2197,22 @@ window.showToast = (msg,type='info',dur=2200,action=null) => {
   toastTimer=setTimeout(()=>t.classList.remove('show'),dur);
 };
 
+// long lists are drawn only for the tab being looked at
+const stale = { home:false, add:false };
+function renderShownTab(){
+  const shown = id => document.getElementById('tab-'+id).classList.contains('active');
+  if(stale.home && shown('home')){ stale.home = false; renderDashboard(); }
+  if(stale.add && shown('add')){ stale.add = false; renderRecentEntries(); }
+  if(shown('lots')) renderStockList();
+}
 window.switchTab = tab => {
   document.querySelectorAll('.tab-page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('tab-'+tab).classList.add('active');
   document.getElementById('nav-'+tab).classList.add('active');
   if(tab==='add') paintDateNote();
-  if(tab==='lots') renderStockList();
   if(tab==='reports') applyFilters();
+  renderShownTab();
   const titles = { home:['Sub Contract Yarn','KCL inventory'], lots:['Lots',''], add:['Stock entry','Sub Contract Yarn'], reports:['Reports','Stock movement and balances'] };
   document.getElementById('page-title').textContent = titles[tab][0];
   document.getElementById('page-sub').textContent = titles[tab][1];
@@ -2203,6 +2262,7 @@ window.handleTypeSwitch = () => {
   locSel.innerHTML = list.map(l=>`<option value="${l}">${l}</option>`).join('');
   locSel.value = list.includes(prevVal) ? prevVal : list[0];
   paintEntryBox('entry-card', type);
+  paintRefNames();
   renderLotProfile();
 };
 function paintEntryBox(id, type){
@@ -2413,6 +2473,7 @@ function bulkRowHtml(id){
       <div class="qgrid">
         <div class="be-field q-kg"><label class="be-label">Qty (KG)</label><input type="text" inputmode="text" id="be-qty-${id}" class="be-input" placeholder="0.00 or 12*3+5" oninput="yarnInput(${id},this)" onblur="beEvalQty(${id})"></div>
         <div class="be-field"><label class="be-label">Total bags</label><input type="number" step="any" inputmode="decimal" id="be-bag-${id}" class="be-input" placeholder="0" oninput="yarnInput(${id},this)" onfocus="selectAuto(this)" onblur="yarnShow(${id})"></div>
+        <div class="be-field q-cone"><label class="be-label">Bags</label><input type="text" inputmode="decimal" id="be-full-${id}" class="be-input" placeholder="0" autocomplete="off" oninput="yarnSet(${id},this)"></div>
         <div class="be-field q-cone"><label class="be-label">Cones</label><input type="text" inputmode="decimal" id="be-loose-${id}" class="be-input" placeholder="0" autocomplete="off" oninput="yarnSet(${id},this)"></div>
       </div>
       <div id="be-cone-note-${id}" class="cone-note"></div>
@@ -2607,6 +2668,7 @@ window.beTypeSwitch = () => {
   const list = type==='Received' ? RECEIVE_LOCATIONS : DELIVERY_LOCATIONS;
   sel.innerHTML = list.map(l=>`<option value="${l}">${l}</option>`).join('');
   paintEntryBox('overlay-bulk-entry', type);
+  paintRefNames();
   beRefresh();
 };
 
@@ -2642,7 +2704,7 @@ window.saveBulkEntries = async () => {
   const party = canonParty(document.getElementById('be-party').value);
   const ref = document.getElementById('be-ref').value.trim();
   if(!date || !party){ showToast('Fill Date & Party first','error'); return; }
-  if(!ref){ if(!confirm('No Challan/Ref number entered. Continue anyway?')) return; }
+  if(!ref){ if(!confirm(`No ${refName(location,type)} number entered. Continue anyway?`)) return; }
   const rowEls = [...document.querySelectorAll('#be-rows .be-row')];
   if(!rowEls.length){ showToast('Add at least one lot row','error'); return; }
   const rows = [];
@@ -2681,11 +2743,11 @@ window.saveBulkEntries = async () => {
   let baseTs = Date.now(); let slCounter = nextSL();
   keepDate(date);
   try{
-    for(const r of rows){
-      await addDoc(colRef, { date, type, location, program:r.programs.join(', '), programs:r.programs, party, ref, count:r.count, lot:r.lot, color:r.color, brand:r.brand, qty:r.qty, bag:r.bag, kgPerBag:r.kgPerBag, conesPerBag:r.conesPerBag, cones:r.cones, fullBags:r.fullBags, looseCones:r.looseCones, remarks:r.remarks, timestamp:baseTs++, slNo:slCounter++ });
-    }
+    const batch = writeBatch(db);
+    for(const r of rows) batch.set(doc(colRef), { date, type, location, program:r.programs.join(', '), programs:r.programs, party, ref, count:r.count, lot:r.lot, color:r.color, brand:r.brand, qty:r.qty, bag:r.bag, kgPerBag:r.kgPerBag, conesPerBag:r.conesPerBag, cones:r.cones, fullBags:r.fullBags, looseCones:r.looseCones, remarks:r.remarks, timestamp:baseTs++, slNo:slCounter++ });
+    await send(()=>batch.commit(), `${rows.length} lot(s) for ${party}${ref?', challan '+ref:''}`);
     if(navigator.vibrate) try{ navigator.vibrate(35); }catch(e){}
-    showToast(`✓ ${rows.length} lot${rows.length===1?'':'s'} saved to cloud`,'success',2500);
+    showToast(`✓ ${rows.length} lot${rows.length===1?'':'s'} saved`,'success',2500);
     closeBulkEntry();
   }catch(e){
     showToast('Some entries may not have saved — check Recent Transactions','error',4000);
@@ -2818,7 +2880,7 @@ window.renderPrevQtyChips = () => {
   row.innerHTML=matches.map(m=>`<div class="qchip" onclick="quickFillPrevQty(${m.qty},${m.bag})">${m.qty} kg / ${m.bag} bag</div>`).join('');
 };
 window.quickFillPrevQty = (qty,bag,id=0) => {
-  Y(id,'loose').value = '';
+  Y(id,'full').value = Y(id,'loose').value = '';
   [['qty',qty],['bag',bag]].forEach(([k,v])=>{ const el=Y(id,k); el.value=v||''; ['auto','src','off','total'].forEach(d=>{ el.dataset[d]=''; }); });
   linkQty(id);
   window.yarnInput(id);
@@ -2898,10 +2960,16 @@ function coneValues(id=0){
   const on = !!Y(id,'conetick').checked;
   return { on, per:num(Y(id,'conesperbag')), loose: on ? num(Y(id,'loose')) : 0, rate:num(Y(id,'kgperbag')) };
 }
-// The bag box holds full bags while being typed; with loose cones it then shows the total
-function fullBags(id=0){
-  const el = Y(id,'bag');
-  return num(el.dataset.total && el.value===el.dataset.total ? { value:el.dataset.full } : el);
+// With the tick on, the Bags and Cones boxes add up into the Total bags box
+const inParts = id => !!Y(id,'conetick').checked && !!(Y(id,'full').value.trim() || Y(id,'loose').value.trim());
+function fullBags(id=0){ return num(Y(id, inParts(id) ? 'full' : 'bag')); }
+// the total split back into whole bags and cones, to start the two boxes off
+function splitBags(id){
+  const bag = num(Y(id,'bag'));
+  if(!(bag>0)) return;
+  const p = conePart(id);
+  Y(id,'full').value = p ? p.full || '' : bag;
+  Y(id,'loose').value = p ? p.cones || '' : '';
 }
 // bags (with loose cones as part of a bag) kept to 2 decimals
 function yarnFields(id=0){
@@ -2927,29 +2995,18 @@ function usualCones(id){
 function yarnCalc(id=0){
   usualCones(id);
   const qtyEl = Y(id,'qty'), bagEl = Y(id,'bag');
-  const { per, loose, rate } = coneValues(id), cone = loose>0 && per>0;
+  const { per, loose, rate } = coneValues(id);
   const free = el => !el.dataset.off && (!el.value.trim() || el.value===el.dataset.auto);
   const set = (el, v) => { el.value = el.dataset.auto = v; };
-  // cones taken away: the bag box goes back to the full bags
-  if(!cone && bagEl.dataset.total){
-    // bags that came from the kg are worked out again from the kg
-    if(bagEl.value===bagEl.dataset.total) bagEl.value = bagEl.dataset.src==='kg' ? (bagEl.dataset.auto = '') : bagEl.dataset.full;
-    bagEl.dataset.total = '';
-  }
-  // cones typed over bags worked out from the kg: the whole bags stay, the cones are the part
-  if(loose>0){
-    bagEl.dataset.off = '';
-    if(bagEl.dataset.src==='kg' && bagEl.value!==bagEl.dataset.total) bagEl.dataset.whole = Math.floor(num(bagEl));
-  }
-  if(loose>0 || (bagEl.value.trim() && !free(bagEl))){
-    if(cone && document.activeElement!==bagEl){
-      const full = bagEl.dataset.src==='kg' ? (loose<per ? +bagEl.dataset.whole||0 : 0) : round2(fullBags(id));
-      bagEl.value = bagEl.dataset.total = String(round2(full + loose/per));
-      bagEl.dataset.full = full ? String(full) : '';
-      bagEl.dataset.auto = '';
-    }
+  const counted = !(loose>0 && !(per>0));
+  const kgFor = () => { const { bag } = yarnFields(id); return counted && rate>0 && bag>0 ? round2(bag*rate).toFixed(2) : ''; };
+  if(inParts(id)){
+    // 10 bags and 1 cone of 24 = 10.04 in the Total bags box
     const { bag } = yarnFields(id);
-    if(free(qtyEl)) set(qtyEl, rate>0 && bag>0 && !(loose>0 && !(per>0)) ? round2(bag*rate).toFixed(2) : '');
+    set(bagEl, counted && bag>0 ? String(bag) : ''); bagEl.dataset.src = bagEl.dataset.off = '';
+    if(free(qtyEl)) set(qtyEl, kgFor());
+  } else if(bagEl.value.trim() && !free(bagEl)){
+    if(free(qtyEl)) set(qtyEl, kgFor());
   } else {
     const qty = free(qtyEl) && bagEl.dataset.src!=='kg' ? 0 : num(qtyEl);
     if(rate>0 && qty>0){
@@ -3006,7 +3063,7 @@ function coneNote(id=0){
   if(loose>0 && !(per>0)) text = 'Add cones per bag to count the loose cones.';
   else if(!(loose>0) && Y(id,'bag').dataset.src==='kg' && rate>0 && qty>0) text = `${round2(qty)} kg ÷ ${rate} = ${bag} ${unit}s${also}`;
   else if(bag>0 && (loose>0 || rate>0)){
-    text = loose>0 ? `${full ? full+' '+unit+'s + ' : ''}${loose} cones (${per}/${unit}) = ${bag} ${unit}s` : `${bag} ${unit}s`;
+    text = loose>0 ? `${full ? full+' '+unit+'s + ' : ''}${loose} cone${loose===1?'':'s'} (${per}/${unit}) = ${bag} ${unit}s` : `${bag} ${unit}s`;
     if(rate>0){
       const kg = round2(bag*rate);
       text += ` × ${rate} kg = ${kg.toFixed(2)} kg`;
@@ -3022,14 +3079,15 @@ window.yarnInput = (id, typed) => {
   if(typed){
     const bagEl = Y(id,'bag'), other = typed===bagEl ? Y(id,'qty') : bagEl;
     // emptied while the other figure is the person's own → leave this one empty
-    typed.dataset.off = !typed.value.trim() && other.value.trim() && other.value!==other.dataset.auto ? '1' : '';
-    typed.dataset.auto = typed.dataset.src = typed.dataset.total = '';
+    const otherOwn = other.value.trim() && other.value!==other.dataset.auto;
+    typed.dataset.off = !typed.value.trim() && (otherOwn || (typed!==bagEl && inParts(id))) ? '1' : '';
+    typed.dataset.auto = typed.dataset.src = '';
     // typing here asks for the other box again, even if it was emptied before
     if(typed.value.trim()) other.dataset.off = '';
-    // a decimal typed as bags is already the total
-    if(typed===bagEl && typed.value.includes('.')) Y(id,'loose').value = '';
+    // typed straight into Total bags: that is the figure, the cone boxes start again
+    if(typed===bagEl) Y(id,'full').value = Y(id,'loose').value = '';
   }
-  if(!Y(id,'qty').value && !Y(id,'bag').value && !Y(id,'loose').value) Y(id,'qty').dataset.off = Y(id,'bag').dataset.off = '';
+  if(!Y(id,'qty').value && !Y(id,'bag').value && !Y(id,'full').value && !Y(id,'loose').value) Y(id,'qty').dataset.off = Y(id,'bag').dataset.off = '';
   yarnCalc(id);
   if(id) beRefresh(); else renderLotProfile();
 };
@@ -3038,21 +3096,26 @@ window.yarnShow = id => window.yarnInput(id);
 window.yarnSet = (id, el) => {
   const typed = !!el.value.trim();
   if(typed) Y(id,'qty').dataset.off = Y(id,'bag').dataset.off = '';
+  // cones typed after bags went straight into Total bags: those bags move to the Bags box, not lost
+  if(typed && el===Y(id,'loose') && !Y(id,'full').value.trim()){
+    const bagEl = Y(id,'bag');
+    if(bagEl.value.trim() && bagEl.value!==bagEl.dataset.auto) Y(id,'full').value = Math.floor(num(bagEl)) || '';
+  }
   if(el===Y(id,'conesperbag')){ el.dataset.off = typed ? '' : '1'; el.dataset.def = ''; }
   window.yarnInput(id);
 };
-window.selectAuto = el => { if(el.value && (el.value===el.dataset.auto || el.value===el.dataset.total)) setTimeout(()=>el.select()); };
+window.selectAuto = el => { if(el.value && el.value===el.dataset.auto) setTimeout(()=>el.select()); };
 function paintTick(id=0){
   const on = Y(id,'conetick').checked;
   Y(id,'qtyblock').classList.toggle('coneson', on);
 }
 window.coneTick = id => {
-  const bagEl = Y(id,'bag'), loose = Y(id,'loose');
-  // unticked: the loose cones stay counted, as a part of a bag
-  if(!Y(id,'conetick').checked){
-    const per = num(Y(id,'conesperbag')), n = num(loose);
-    if(n>0 && per>0){ bagEl.value = String(round2(fullBags(id)+n/per)); bagEl.dataset.auto = bagEl.dataset.src = bagEl.dataset.total = ''; }
-    loose.value = '';
+  const bagEl = Y(id,'bag'), full = Y(id,'full'), loose = Y(id,'loose');
+  if(Y(id,'conetick').checked) splitBags(id);
+  else {
+    // unticked: what the two boxes added up to stays in Total bags
+    if(full.value.trim() || loose.value.trim()) bagEl.dataset.auto = bagEl.dataset.src = '';
+    full.value = loose.value = '';
   }
   paintTick(id);
   window.yarnInput(id);
@@ -3063,12 +3126,11 @@ function loadCones(item){
   const onlyTotal = !item.looseCones && item.cones>0 && item.conesPerBag>0 && Math.abs(item.cones/item.conesPerBag - item.bag)<0.006;
   const loose = item.looseCones || (onlyTotal ? item.cones : '');
   Y(0,'conetick').checked = !!loose;
-  Y(0,'loose').value = loose;
-  if(loose){
-    const bagEl = Y(0,'bag');
-    bagEl.value = bagEl.dataset.total = String(item.bag);
-    bagEl.dataset.full = onlyTotal ? '' : String(item.fullBags||'');
-  }
+  const per = +item.conesPerBag || 0;
+  const full = !loose ? '' : onlyTotal ? Math.floor(loose/per) : item.fullBags;
+  Y(0,'full').value = full || '';
+  Y(0,'loose').value = !loose ? '' : onlyTotal ? round2(loose - full*per) || '' : loose;
+  if(loose) Y(0,'bag').value = Y(0,'bag').dataset.auto = String(item.bag);
   const written = String(item.remarks||'').match(/(?:[\d.]+ (?:bag|ctn) )?[\d.]+ cone\b/);
   Y(0,'remarks').dataset.count = written ? written[0] : '';
   Y(0,'kgperbag').dataset.auto = Y(0,'conesperbag').dataset.auto = '';
@@ -3239,19 +3301,19 @@ window.handleSave = async () => {
   try {
     if(editId){
       const item = inventory.find(i=>i.timestamp==editId);
-      if(item && item.docId) await updateDoc(doc(db,"yarn_data",item.docId), data);
+      if(item && item.docId) await send(()=>updateDoc(doc(db,"yarn_data",item.docId), data), `change to entry #${data.slNo}, lot ${lot}`);
       showToast('Transaction updated','success');
     } else {
       keepDate(date);
-      await addDoc(colRef, data);
+      await send(()=>addDoc(colRef, data), `entry #${data.slNo}, lot ${lot}, ${qty} kg`);
       showToast(`Entry #${data.slNo} saved`,'success');
     }
     if(navigator.vibrate) try{ navigator.vibrate(35); }catch(e){}
     // party, date, challan and floor stay for the next entry
-    if(editId) resetEntryForm(); else clearYarn();
-    window.scrollTo(0,0);
+    if(editId){ resetEntryForm(); window.scrollTo(0,0); }
+    else { clearYarn(); document.getElementById('f-lot').scrollIntoView({ block:'center', behavior:'smooth' }); }
   } catch(e) {
-    showToast('Save failed — will retry when online','error',3000);
+    showToast('Save failed — please try again','error',4000);
     console.error(e);
   } finally {
     isSaving=false;
@@ -3272,6 +3334,7 @@ function setSaveLabel(){
   document.getElementById('f-sl-val-bottom').innerText = sl;
   document.getElementById('f-sl').value = '#'+sl;
   paintDateNote();
+  paintRefNames();
   if(!isSaving) document.getElementById('btn-save-main').innerHTML = `<i class="fas fa-check" style="margin-right:8px;"></i>${id?'Update':'Save'} entry <span class="sl-badge">#${sl}</span>`;
 }
 function updateNextSL(){ setSaveLabel(); }
@@ -3288,7 +3351,7 @@ window.confirmResetEntryForm = () => {
 };
 // empties the yarn and quantity boxes only
 function clearYarn(){
-  ['f-lot','f-program','f-count','f-color','f-brand','f-qty','f-bag','f-kgperbag','f-conesperbag','f-loose','f-remarks'].forEach(id=>{
+  ['f-lot','f-program','f-count','f-color','f-brand','f-qty','f-bag','f-kgperbag','f-conesperbag','f-full','f-loose','f-remarks'].forEach(id=>{
     const el = document.getElementById(id);
     el.value = ''; el.classList.remove('error'); forget(el);
   });
@@ -3411,12 +3474,12 @@ window.deleteEntry = async docId => {
   if(!item) return;
   const { docId:_drop, ...restoreData } = item; // snapshot everything needed to recreate it
   try {
-    await deleteDoc(doc(db,"yarn_data",docId));
+    await send(()=>deleteDoc(doc(db,"yarn_data",docId)), `deleting entry #${item.slNo}`);
     closeDetails(); closeProgramDetails();
     showToast('Transaction deleted', 'info', 5000, {
       label: 'UNDO',
       fn: async () => {
-        try { await addDoc(colRef, restoreData); showToast('Restored','success'); }
+        try { await send(()=>addDoc(colRef, restoreData), `restoring entry #${item.slNo}`); showToast('Restored','success'); }
         catch(e){ showToast('Restore failed','error'); console.error(e); }
       }
     });
@@ -3561,7 +3624,7 @@ async function renameParty(newName){
     for(let a=0; a<affected.length; a+=400){
       const part = affected.slice(a,a+400), batch = writeBatch(db);
       part.forEach(i=>batch.update(doc(db,'yarn_data',i.docId), { party: finalName }));
-      await batch.commit();
+      await send(()=>batch.commit(), `renaming to ${finalName}`);
       part.forEach(i=>undo.push({ docId:i.docId, back:{ party: oldName } }));
     }
     if(pinnedParties.includes(oldName)) pinnedParties = [...new Set(pinnedParties.map(p=>p===oldName?finalName:p))];
@@ -3659,7 +3722,7 @@ window.fillAllBalance = (id=0) => {
   // bags never entered: work them out from the kg per bag
   const per = num(Y(id,'kgperbag')) || lotProfile(L).per;
   if(bag<=0 && per>0) bag = round2(kg/per);
-  Y(id,'loose').value = '';
+  Y(id,'full').value = Y(id,'loose').value = '';
   typeInto(yid(id,'qty'), kg.toFixed(2));
   typeInto(yid(id,'bag'), bag>0 ? round2(bag) : ''); hideSuggest();
   Y(id,'qty').dataset.off = Y(id,'bag').dataset.off = '';
@@ -3678,7 +3741,11 @@ window.repeatLast = (id=0) => {
   }
   hideSuggest(); Y(id,'bag').focus();
 };
-window.addBags = (n, id=0) => typeInto(yid(id,'bag'), round2(fullBags(id)+n));
+window.addBags = (n, id=0) => {
+  if(!Y(id,'conetick').checked) return typeInto(yid(id,'bag'), round2(num(Y(id,'bag'))+n));
+  if(!inParts(id)) splitBags(id);
+  typeInto(yid(id,'full'), round2(num(Y(id,'full'))+n));
+};
 window.openFinder = () => { $id('finder').style.display='block'; $id('finder-q').value=''; runFinder(); $id('finder-q').focus(); };
 window.runFinder = () => {
   const Q = parseQuery($id('finder-q').value);
@@ -3814,6 +3881,7 @@ window.renderDashboard = function renderDashboard() {
     return;
   }
 
+  if(!shownOnce){ list.innerHTML = '<div class="empty-state"><p>Loading…</p></div>'; return; }
   const partyMap = {};
   inventory.forEach(i=>{
     if(!partyMap[i.party]) partyMap[i.party] = { kg:0, bag:0, lastTs:0, lotSet:new Set() };
@@ -3973,7 +4041,7 @@ window.showPartyDetails = partyName => {
       </div>
       <div class="history-section">
         <div class="ec-line" style="margin:0 0 8px">${[...L.floors].map(([f,kg])=>floorTag(f,null,' · '+nf(kg)+' kg')).join('')}<span>Last ${slBadge(L.last.slNo,Q.marks,true)} ${agoText(L.lastDate)}</span></div>
-        ${[...L.entries].reverse().map(f=>entryCard(f,{marks:Q.marks})).join('')}
+        ${[...L.entries].reverse().map(f=>entryCard(f,{marks:Q.marks, noLot:true})).join('')}
       </div>
     </div>`;
   };
@@ -3981,6 +4049,9 @@ window.showPartyDetails = partyName => {
     const Q = parseQuery(_partyQuery);
     let shown = _partyDetailFilter==='active' ? activeLots : _partyDetailFilter==='settled' ? settledLots : allLots;
     if(Q.words.length || Q.filtered){ const s=lotSearcher(); shown = smartFilter(shown, Q, s.doc, s.pass).list.map(x=>x.item); }
+    // a tapped lot number means that lot only, not look-alikes such as A-77 for A-7
+    const one = /^lot:(\S+)$/.exec(_partyQuery.trim());
+    if(one){ const same = shown.filter(L=>sFlat(L.lot)===one[1]); if(same.length) shown = same; }
     const groups = new Map();
     shown.forEach(L=>{ if(!groups.has(L.key)) groups.set(L.key,[]); groups.get(L.key).push(L); });
     document.getElementById('pd-lots').innerHTML = [...groups].map(([key,times])=>{
@@ -4166,11 +4237,18 @@ function renderRecentEntries() {
   const list = document.getElementById('recent-list');
   const all = [...inventory].sort((a,b)=>String(b.date).localeCompare(String(a.date)) || b.timestamp-a.timestamp);
   const pageSize = 10;
-  const showing = all.slice(0, recentPage * pageSize);
-  const total = all.length;
+  const Q = parseQuery(document.getElementById('recent-search').value);
+  const found = Q.words.length || Q.filtered ? searchEntries(Q, all).list.map(x=>x.item) : all;
+  const showing = found.slice(0, recentPage * pageSize);
+  const total = found.length;
 
   if(!all.length){
     list.innerHTML = `<div class="empty-state"><i class="fas fa-inbox"></i><p>No transactions yet</p></div>`;
+    return;
+  }
+
+  if(!found.length){
+    list.innerHTML = `<div class="empty-state"><i class="fas fa-search"></i><p>No matching entries</p></div>`;
     return;
   }
 
@@ -4330,7 +4408,7 @@ function populateReportFloors() {
   if(allLocs.includes(cur)) sel.value=cur;
 }
 
-const REP_FIELDS = { 'rep-q':'Search', 'rep-start':'From', 'rep-end':'To', 'rep-party':'Party', 'rep-lot':'Lot', 'rep-ref':'Challan', 'rep-floor':'Floor', 'rep-program':'Program', 'rep-brand':'Brand', 'rep-count':'Count', 'rep-color':'Color', 'rep-sl':'SL', 'rep-remarks':'Remarks' };
+const REP_FIELDS = { 'rep-q':'Search', 'rep-start':'From', 'rep-end':'To', 'rep-party':'Party', 'rep-lot':'Lot', 'rep-ref':'Number', 'rep-floor':'Floor', 'rep-program':'Program', 'rep-brand':'Brand', 'rep-count':'Count', 'rep-color':'Color', 'rep-sl':'SL', 'rep-remarks':'Remarks' };
 const REP_PRESETS = { today:'Today', week:'This week', month:'This month', lastmonth:'Last month' };
 let repPreset = '', repView = 'cards', repSort = 'new', repGroup = 'party', repShown = 60, repAll = false;
 let repRows = [], repBuckets = [], repState = null, repTimer = 0;
@@ -4709,7 +4787,7 @@ function reportText(){
 // ===== EXPORT: CSV =====
 function csvOf(data){
   const q = v => `"${String(v??'').replace(/"/g,'""')}"`;
-  return "\ufeffSL,Date,Type,Location,Program,Party,Lot,KG,Bag,KgPerBag,ConesPerBag,Cones,Challan/Ref,Count,Color,Brand,Remarks\n"
+  return "\ufeffSL,Date,Type,Location,Program,Party,Lot,KG,Bag,KgPerBag,ConesPerBag,Cones,Challan/Req/Gate Pass,Count,Color,Brand,Remarks\n"
     + data.map(i=>[i.slNo, formatDisplayDate(i.date), i.type, q(i.location), q(i.program), q(i.party), q(i.lot), i.qty, i.bag, q(i.kgPerBag), q(i.conesPerBag), q(i.cones), q(i.ref), q(i.count), q(i.color), q(i.brand), q(i.remarks)].join(',')+'\n').join('');
 }
 window.exportData = () => {
@@ -4802,9 +4880,9 @@ function makeReportPDF(st, name){
         + [['Count',yarn.count],['Brand',yarn.brand],['Color',yarn.color]].filter(x=>x[1]).map(x=>`   ${x[0]}: ${x[1]}`).join('');
       line(title, 9, true, 2.5);
       const t = repSum(g.list), start = meta.get(entryKey(g.list[0]))?.before || 0;
-      const rows = g.list.map(e=>[formatDisplayDate(e.date), e.ref||'-', progList(e).join(', ')||'-', (e.type==='Received'?'+':'-')+bagText(+e.bag||0), (e.type==='Received'?'+':'-')+n2(+e.qty||0), n2(meta.get(entryKey(e))?.after ?? 0), [e.location?shortFloor(e.location):'', e.remarks].filter(Boolean).join(' - ')||'-']);
+      const rows = g.list.map(e=>[formatDisplayDate(e.date), e.ref ? `${refName(e.location,e.type).replace('Gate Pass','GP')} ${e.ref}` : '-', progList(e).join(', ')||'-', (e.type==='Received'?'+':'-')+bagText(+e.bag||0), (e.type==='Received'?'+':'-')+n2(+e.qty||0), n2(meta.get(entryKey(e))?.after ?? 0), [e.location?shortFloor(e.location):'', e.remarks].filter(Boolean).join(' - ')||'-']);
       if(Math.abs(start)>0.01) rows.unshift([{ content:'Balance brought forward', colSpan:5 }, n2(start), '']);
-      table({ head:[['Date','Challan','Program','Bag','Kg','Balance','Floor / remarks']], body:rows,
+      table({ head:[['Date','Number','Program','Bag','Kg','Balance','Floor / remarks']], body:rows,
         foot:[[{ content:`Received ${n2(t.in)} kg   Delivered ${n2(t.out)} kg`, colSpan:7 }]],
         columnStyles:{0:{cellWidth:20},1:{cellWidth:22},2:{cellWidth:28},3:{cellWidth:14,halign:'right'},4:{cellWidth:20,halign:'right'},5:{cellWidth:20,halign:'right'},6:{cellWidth:'auto'}} });
       // a lot that came back: one more line adding up all its times
@@ -4850,7 +4928,7 @@ window.sharePartyStatement = () => {
 window.shareEntry = ts => {
   const item = inventory.find(i=>i.timestamp==ts);
   if(!item) return;
-  const text = `*Yarn Transaction*\nDate: ${formatDisplayDate(item.date)}\nType: ${item.type}\nParty: ${item.party}\nLot: ${item.lot}${item.program?'\nProgram: '+item.program:''}\nQty: ${item.qty} KG (${item.bag} bag)\nLocation: ${item.location}${item.ref?'\nRef: '+item.ref:''}`;
+  const text = `*Yarn Transaction*\nDate: ${formatDisplayDate(item.date)}\nType: ${item.type}\nParty: ${item.party}\nLot: ${item.lot}${item.program?'\nProgram: '+item.program:''}\nQty: ${item.qty} KG (${item.bag} bag)\nLocation: ${item.location}${item.ref?'\n'+refName(item.location,item.type)+' No: '+item.ref:''}`;
   if(navigator.share){ navigator.share({text}).catch(()=>{}); }
   else { window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank'); }
 };
@@ -4923,9 +5001,10 @@ window.handleRestoreFile = ev => {
       if(!missing.length){ showToast('Everything in that backup is already here','info'); return; }
       if(!confirm(`This will ADD ${missing.length} missing entr${missing.length===1?'y':'ies'} from the backup. Nothing existing will be changed or removed. Continue?`)) return;
       showToast(`Restoring ${missing.length} entries…`,'info',4000);
-      for(const en of missing){
-        const { docId, ...clean } = en;
-        await addDoc(colRef, clean);
+      for(let a=0; a<missing.length; a+=400){
+        const batch = writeBatch(db);
+        missing.slice(a,a+400).forEach(({ docId, ...clean })=>batch.set(doc(colRef), clean));
+        await send(()=>batch.commit(), 'restoring the backup');
       }
       showToast(`Restored ${missing.length} entries`,'success');
       closeModal('tools-modal');
@@ -4990,14 +5069,18 @@ window.generateProgramPDF = () => {
 };
 
 // ===== OFFLINE INDICATOR =====
-function updateOfflineDot(){
-  const dot = document.getElementById('offline-dot');
-  if(!dot) return;
-  dot.style.display = navigator.onLine ? 'none' : 'block';
+// what the phone still has to send, or fetch
+let syncState = { fromCache:true, pending:false, waiting:0, loaded:false };
+function paintSync(){
+  const el = document.getElementById('sync-pill');
+  const { fromCache, pending, waiting, loaded } = syncState, on = navigator.onLine;
+  el.textContent = !on ? (pending ? `Offline · ${waiting||''} to upload`.replace('  ',' ') : 'Offline')
+    : pending ? 'Uploading…' : !loaded ? 'Loading…' : fromCache ? 'Updating…' : '';
+  el.classList.toggle('wait', !on || pending);
 }
-window.addEventListener('online', () => { updateOfflineDot(); showToast('Back online — syncing…','success',2000); });
-window.addEventListener('offline', () => { updateOfflineDot(); showToast('Offline — entries will save locally and sync later','warning',3000); });
-updateOfflineDot();
+window.addEventListener('online', () => { paintSync(); showToast('Back online — syncing…','success',2000); });
+window.addEventListener('offline', () => { paintSync(); showToast('Offline — entries will save locally and sync later','warning',3000); });
+paintSync();
 
 // ===== BACK BUTTON =====
 // Each open screen is one step of history, so Back closes it instead of leaving the app
@@ -5073,7 +5156,15 @@ updateOfflineDot();
 })();
 
 // ===== REALTIME SYNC =====
-onSnapshot(query(colRef, orderBy("timestamp","asc")), snapshot => {
+var shownOnce;
+onSnapshot(query(colRef, orderBy("timestamp","asc")), { includeMetadataChanges:true }, snapshot => {
+  const { fromCache, hasPendingWrites } = snapshot.metadata;
+  syncState = { fromCache, pending:hasPendingWrites, waiting:snapshot.docs.filter(d=>d.metadata.hasPendingWrites).length, loaded:syncState.loaded || !fromCache || snapshot.docs.length>0 };
+  paintSync();
+  const changed = snapshot.docChanges().length;
+  // only the upload state changed: nothing to redraw. A new phone with no copy yet waits for the server.
+  if(shownOnce ? !changed : (fromCache && !snapshot.docs.length && navigator.onLine)) return;
+  shownOnce = true;
   const entries = snapshot.docs.map(d=>({ ...d.data(), docId:d.id }));
   // show every spelling of a party as one party (balances, lists, search)
   ownNames = buildOwnNames(entries);
@@ -5086,9 +5177,8 @@ onSnapshot(query(colRef, orderBy("timestamp","asc")), snapshot => {
   recentPage = 1; // reset pagination so new data shows from the top
   updateGlobalStats();
   updateTodayBar();
-  renderDashboard();
-  renderRecentEntries();
-  renderStockList();
+  stale.home = stale.add = true;
+  renderShownTab();
   renderQuickParties();
   renderQuickPrograms();
   updateNextSL();
@@ -5096,6 +5186,7 @@ onSnapshot(query(colRef, orderBy("timestamp","asc")), snapshot => {
   if(document.getElementById('finder').style.display==='block') runFinder();
   if(document.getElementById('tab-reports').classList.contains('active')) applyFilters();
   if(document.getElementById('overlay-replace').style.display==='flex' && !rlDraft) renderReplaceLots();
+  if(changed) landing.splice(0).forEach(done=>done());
 }, error => {
   showToast('Sync error — showing cached data','warning',3000);
   console.error(error);
@@ -5107,8 +5198,8 @@ freshForm();
 updateNextSL();
 </script>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
 </body>
 </html>
