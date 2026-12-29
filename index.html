@@ -3883,6 +3883,7 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
                 <div class="pm2-t" id="pmBalT"><i id="pmBalL">Balance</i><b id="pmBal">0</b></div>
                 <div class="pm2-t"><i>Target</i><b id="pmTgt">0</b></div>
             </div>
+            <div id="pmProd"></div>
             <div class="pm2-barrow"><div class="prog-bar-bg"><div class="prog-bar-fill" id="pmBar" style="width:0%"></div></div><span class="pm2-eta" id="pmEta"></span></div>
             <div class="pm2-chips" id="pmChips"></div>
             <div class="pm2-more" id="pmMore"></div>
@@ -3900,6 +3901,7 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
                 <div class="pm2-t"><i>Rolls</i><b id="sbwRolls">—</b></div>
                 <div class="pm2-t"><i>Cards</i><b id="sbwCards">—</b></div>
             </div>
+            <div id="sbwProd"></div>
             <div id="sbwNoBillLine" style="display:none;">
                 ⚠ NO BILL DELIVERY — <span id="sbwNoBillVal">0.00</span> kg included above
             </div>
@@ -4057,10 +4059,10 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
     <!-- ══ PROFILES ═══════════════════════════════════════ -->
     <div id="profiles-screen" class="screen">
         <div class="pf-head">
-            <div><div class="sx-h1">Profiles</div><div class="sx-sub" id="pfScope">Card profiles</div></div>
+            <div><div class="sx-h1">Profiles</div><div class="sx-sub" id="pfScope">Card profiles</div><button onclick="resetProfFilters()" id="profResetBtn" class="pf-reset" style="display:none;" title="Reset all filters & sort">↺ Reset</button></div>
             <div class="pf-head-actions">
-                <button onclick="resetProfFilters()" id="profResetBtn" class="pf-reset" style="display:none;" title="Reset all filters & sort">↺ Reset</button>
                 <button class="pf-icon-btn" onclick="openMachineEditor()" title="Manage machine list (number, company, floor)" aria-label="Machines"><svg viewBox="0 0 24 24"><path d="M3 21V9l6 4V9l6 4V5h3v16z"/><path d="M3 21h18"/></svg></button>
+                <button type="button" class="pf-icon-btn prod-scan" onclick="prodPickFile()" title="Scan production sheet" aria-label="Scan production sheet"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></button>
                 <button class="pf-add" onclick="openProfModal(null)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add Profile</button>
             </div>
         </div>
@@ -4192,6 +4194,7 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
                     <div class="sum-ov-stat-val green" id="sumOvDone">0 / 0</div>
                 </div>
             </div>
+            <div id="sumOvProd"></div>
         </div>
 
         <div class="card" style="padding:14px;">
@@ -5089,6 +5092,8 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
 
             <!-- ── SHARED SCROLL AREA: details + history ─────── -->
             <div style="flex:1;overflow-y:auto;min-height:0;padding-bottom:4px;">
+
+                <div id="histProd" style="margin-bottom:8px;"></div>
 
                 <!-- No Bill line -->
                 <div id="histNoBillLine" style="display:none;margin-bottom:8px;padding:6px 10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;font-size:11px;font-weight:700;color:#ea580c;text-align:center;">
@@ -6022,11 +6027,508 @@ function renderPartyPeek() {
             .map(([f, kg]) => kg < 0
                 ? `<span class="pk-tile">${_esc(f)} <b style="color:#dc2626">−${_fcrKg(-kg)} kg over</b></span>`
                 : `<span class="pk-tile">${_esc(f)} <b>${_fcrKg(kg)} kg</b></span>`).join('');
-        el.style.display = shown.length ? 'flex' : 'none';
+        const prodHtml = prodAggHtml(pk.rows.concat(pk.over).map(r => r.p));
+        el.innerHTML += prodHtml;
+        el.style.display = shown.length || prodHtml ? 'flex' : 'none';
     } catch (e) { console.warn('party floors', e); el.style.display = 'none'; }
     finally { _scopeClose(sc); }
 }
 
+</script>
+<style id="production-css">
+.prod-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 10px;margin-top:6px;padding:6px 10px;border-radius:9px;background:rgba(13,148,136,.09);border:1px solid rgba(13,148,136,.28);color:#0f766e;font-size:11.5px;font-weight:600;line-height:1.35;text-align:left;}
+.prod-line b{font-weight:800;font-variant-numeric:tabular-nums;}
+.prod-line .pl-b{margin-left:auto;text-align:right;}
+.prod-line.over .pl-b{color:#dc2626;}
+.prod-line small{flex-basis:100%;font-size:10px;opacity:.8;font-weight:600;}
+.prod-line.none{color:var(--muted);background:transparent;border-style:dashed;border-color:var(--border);}
+.prod-mini{display:block;font-size:10px;font-weight:700;color:#0f766e;line-height:1.35;margin-top:1px;}
+.prod-mini.over{color:#dc2626;}
+html[data-theme="dark"] .prod-line:not(.none){color:#5eead4;background:rgba(45,212,191,.11);border-color:rgba(45,212,191,.3);}
+html[data-theme="dark"] .prod-line.over .pl-b,html[data-theme="dark"] .prod-mini.over{color:#f87171;}
+html[data-theme="dark"] .prod-mini:not(.over){color:#5eead4;}
+.spick-group-header .prod-line{flex-basis:100%;margin-top:2px;}
+#partyDetailStats .prod-line,#pdStatsGrid .prod-line{grid-column:1/-1;margin-top:0;}
+#partyPeek .prod-line{flex-basis:100%;margin-top:2px;}
+#sumOvProd .prod-line{margin:6px 0 0;}
+#partyDetailStats .prod-line{background:rgba(45,212,191,.14);border-color:rgba(94,234,212,.4);color:#5eead4;}
+#partyDetailStats .prod-line.over .pl-b{color:#fca5a5;}
+#sumFooterCont .prod-line{grid-column:1/-1;background:rgba(45,212,191,.14);border-color:rgba(94,234,212,.4);color:#5eead4;}
+#sumFooterCont .prod-line.over .pl-b{color:#fca5a5;}
+
+.prod-panel{margin:0 0 10px;border-radius:14px;background:linear-gradient(135deg,#0f766e,#115e59 55%,#134e4a);color:#fff;overflow:hidden;}
+.prod-panel .pp-bar{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;padding:12px 14px;cursor:pointer;text-align:left;font-family:inherit;}
+.prod-panel .pp-title{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;flex:1;}
+.prod-panel .pp-sum{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;}
+.prod-panel .pp-chev{font-size:13px;opacity:.85;transition:transform .2s;}
+.prod-panel.open .pp-chev{transform:rotate(180deg);}
+.prod-panel .pp-body{display:none;padding:0 14px 13px;}
+.prod-panel.open .pp-body{display:block;}
+.prod-panel .pp-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 8px;padding-top:10px;border-top:1px solid rgba(255,255,255,.18);}
+.prod-panel .pp-nums b{display:block;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;}
+.prod-panel .pp-nums span{font-size:10.5px;opacity:.8;font-weight:600;}
+.prod-panel .pp-nums .neg b{color:#fecaca;}
+.prod-panel .pp-foot{margin-top:9px;font-size:11px;opacity:.82;font-weight:600;line-height:1.45;}
+.pf-icon-btn.prod-scan{color:#0f766e;}
+#profResetBtn{margin-top:6px;padding:6px 10px;border-radius:9px;}
+html[data-theme="dark"] .pf-icon-btn.prod-scan{color:#5eead4;}
+
+.prod-ov{position:fixed;inset:0;z-index:100000;background:rgba(2,6,23,.55);display:flex;align-items:flex-end;justify-content:center;}
+.prod-sheet{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;background:var(--white);color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px calc(14px + env(safe-area-inset-bottom));box-sizing:border-box;}
+.prod-sheet h3{margin:0;font-size:17px;font-weight:800;}
+.prod-sheet .ps-sub{font-size:11.5px;color:var(--muted);font-weight:600;margin:3px 0 8px;line-height:1.45;}
+.prod-sheet .ps-warn{font-size:11.5px;font-weight:700;line-height:1.45;color:#b45309;background:rgba(245,158,11,.13);border-radius:9px;padding:7px 10px;margin-bottom:6px;}
+.prod-sheet .ps-list{overflow-y:auto;flex:1;min-height:60px;margin:2px 0 10px;border-top:1px solid var(--border);}
+.prod-sheet label.ps-row{display:flex;gap:10px;align-items:flex-start;padding:10px 2px;border-bottom:1px solid var(--border);cursor:pointer;margin:0;}
+.prod-sheet .ps-row input{width:20px;height:20px;margin:1px 0 0;flex-shrink:0;accent-color:#0f766e;}
+.prod-sheet .ps-mid{flex:1;min-width:0;}
+.prod-sheet .ps-card{font-size:14px;font-weight:800;word-break:break-all;}
+.prod-sheet .ps-was{font-size:11px;color:var(--muted);font-weight:600;line-height:1.45;}
+.prod-sheet .ps-flag{display:block;font-size:11px;font-weight:700;color:#b45309;line-height:1.4;}
+.prod-sheet .ps-new{text-align:right;flex-shrink:0;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;}
+.prod-sheet .ps-new span{display:block;font-size:11px;color:var(--muted);}
+.prod-sheet .ps-btns{display:flex;gap:8px;}
+.prod-sheet .ps-btns button{flex:1;border-radius:12px;padding:13px;font:800 13.5px/1 inherit;font-family:inherit;cursor:pointer;border:1.5px solid var(--border);background:transparent;color:var(--ink);}
+.prod-sheet .ps-btns button.go{flex:2;background:#0f766e;border-color:#0f766e;color:#fff;}
+.prod-sheet .ps-btns button:disabled{opacity:.5;}
+</style>
+<script id="production-js">
+/* ══════════════════════════════════════════════════════════════
+   PRODUCTION — from the ERP "Production Sheet In" PDF
+   The sheet's Total KG / RQ of a card is its production TILL TODAY, so a
+   newer scan REPLACES the card's figure (it is never added to the old one).
+   Production balance = produced − delivered (fabric made but not yet sent out;
+   negative when more was delivered than the scanned production). Target balance
+   (target − delivered) is not touched.
+   ══════════════════════════════════════════════════════════════ */
+var PROD_KEY = 'fc_v46_production', PROD_PEND_KEY = 'fc_v46_production_pending';
+var prodMap = {}, _prodPend = {}, _prodRef = null, _prodWarned = false, _prodPreview = null;
+(function () {
+    try { prodMap = JSON.parse(localStorage.getItem(PROD_KEY) || '{}') || {}; } catch (e) { prodMap = {}; }
+    try { _prodPend = JSON.parse(localStorage.getItem(PROD_PEND_KEY) || '{}') || {}; } catch (e) { _prodPend = {}; }
+})();
+
+/* "AT 3460", "at-3460" and "AT3460" are one card. Letter prefixes are kept (AT3460 ≠ AS3460). */
+function prodKeyOf(name) { return String(name || '').toUpperCase().replace(/[\s\u00a0\u2010-\u2015-]+/g, ''); }
+function _prodFbKey(k) { return String(k).replace(/[.#$\[\]\/~\u0000-\u001f\u007f]/g, c => '~' + c.charCodeAt(0).toString(16).padStart(2, '0')); }
+function prodOf(cardName) { const k = prodKeyOf(cardName); return k && prodMap[k] ? prodMap[k] : null; }
+function prodHasData() { for (const k in prodMap) return true; return false; }
+
+function _prodSave() {
+    _prodGen++;
+    try {
+        localStorage.setItem(PROD_KEY, JSON.stringify(prodMap));
+        localStorage.setItem(PROD_PEND_KEY, JSON.stringify(_prodPend));
+    } catch (e) { console.warn('production: could not save on this phone', e); }
+}
+
+/* ── figures and text ─────────────────────────────────────────── */
+function _pKg(v) { return String(Math.round((+v || 0) * 100) / 100); }
+function _pSigned(v) { return (v >= 0 ? '+' : '') + _pKg(v); }
+function _pBalWords(bal) { return (bal < -0.005 ? '−' + (-bal).toFixed(2) : Math.max(0, bal).toFixed(2)) + ' kg'; }
+
+/* Delivered kg of every scanned card — billed + No Bill, all parties, all dates (settled kg is not fabric,
+   so it is not counted). Built in one pass and reused until the data changes. */
+let _prodDel = null, _prodDelKey = '', _prodDelData = null, _prodGen = 0;
+function prodDelivered(key) {
+    const stamp = [_prodGen, _statsGen, _jGen].join('.');
+    if (!_prodDel || _prodDelKey !== stamp || _prodDelData !== data) {
+        const m = new Map(), keys = new Map();
+        data.forEach(sess => (sess.cards || []).forEach(c => {
+            let k = keys.get(c.name);
+            if (k === undefined) keys.set(c.name, k = prodKeyOf(c.name));
+            if (!prodMap[k] || !c.entries) return;
+            let t = 0; c.entries.forEach(e => { if (!isNaN(e.w)) t += +e.w; });
+            m.set(k, (m.get(k) || 0) + t);
+        }));
+        _prodDel = m; _prodDelKey = stamp; _prodDelData = data;
+    }
+    return Math.round((_prodDel.get(key) || 0) * 100) / 100;
+}
+
+/* One card: {kg, rq, done (delivered), bal (produced − delivered)} */
+function prodStat(p) {
+    if (!p) return null;
+    const r = prodOf(p.cardName); if (!r) return null;
+    const done = prodDelivered(prodKeyOf(p.cardName));
+    return { kg: +r.kg || 0, rq: +r.rq || 0, done, bal: Math.round((r.kg - done) * 100) / 100, rec: r };
+}
+/* Several cards: only the scanned ones are added up (each card number once) */
+function prodAgg(list) {
+    const keys = new Set();
+    (list || []).forEach(p => { if (p) keys.add(prodKeyOf(p.cardName)); });
+    let scanned = 0, kg = 0, rq = 0, done = 0;
+    keys.forEach(k => {
+        const r = prodMap[k]; if (!r) return;
+        scanned++; kg += +r.kg || 0; rq += +r.rq || 0; done += prodDelivered(k);
+    });
+    if (!scanned) return null;
+    const c = v => Math.round(v * 100) / 100;
+    return { cards: keys.size, scanned, kg: c(kg), rq, done: c(done), bal: c(kg - done) };
+}
+function _prodLineOf(s, note) {
+    const over = s.bal < -0.005;
+    return '<div class="prod-line' + (over ? ' over' : '') + '"><span>🏭 Produced <b>' + _pKg(s.kg) + '</b> kg · <b>' + s.rq + '</b> rl</span>'
+        + '<span class="pl-b">Prod Bal <b>' + _pBalWords(s.bal) + '</b></span>'
+        + (note ? '<small>' + note + '</small>' : '') + '</div>';
+}
+function prodLineHtml(p, showMissing) {
+    const s = prodStat(p);
+    if (s) {
+        let note = '';
+        const r = s.rec;
+        if (showMissing && r.prevKg !== undefined && (r.kg !== r.prevKg || r.rq !== r.prevRq))
+            note = 'Last scan: ' + _pSigned(r.kg - r.prevKg) + ' kg · ' + _pSigned(r.rq - r.prevRq) + ' rl';
+        return _prodLineOf(s, note);
+    }
+    return showMissing && prodHasData() ? '<div class="prod-line none"><span>🏭 Production not scanned for this card</span></div>' : '';
+}
+function _prodNote(a) { return a.scanned < a.cards ? 'For ' + a.scanned + ' of ' + a.cards + ' cards — the rest are not scanned yet' : ''; }
+function prodAggHtml(list) { const a = prodAgg(list); return a ? _prodLineOf(a, _prodNote(a)) : ''; }
+function prodAggMini(list) {
+    const a = prodAgg(list); if (!a) return '';
+    return '<span class="prod-mini' + (a.bal < -0.005 ? ' over' : '') + '">🏭 ' + _pKg(a.kg) + ' kg · ' + a.rq + ' rl'
+        + ' · Prod Bal ' + _pBalWords(a.bal) + (a.scanned < a.cards ? ' (' + a.scanned + '/' + a.cards + ' cards)' : '') + '</span>';
+}
+/* small two-line version for tight rows and report cells */
+function prodMiniHtml(p, cls) {
+    const s = prodStat(p); if (!s) return '';
+    return '<span class="prod-mini' + (s.bal < -0.005 ? ' over' : '') + (cls ? ' ' + cls : '') + '">🏭 ' + _pKg(s.kg) + ' kg · ' + s.rq + ' rl'
+        + ' · Prod Bal ' + _pBalWords(s.bal) + '</span>';
+}
+function prodTxt(p) {
+    const s = prodStat(p);
+    return s ? 'Production: ' + _pKg(s.kg) + ' kg (' + s.rq + ' rl)' + ' · Prod balance: ' + _pBalWords(s.bal) : '';
+}
+function prodAggTxt(list) {
+    const a = prodAgg(list);
+    return a ? 'Production: ' + _pKg(a.kg) + ' kg (' + a.rq + ' rl)' + ' · Prod balance: ' + _pBalWords(a.bal)
+        + (a.scanned < a.cards ? ' [' + a.scanned + '/' + a.cards + ' cards]' : '') : '';
+}
+
+/* ── online sync ──────────────────────────────────────────────── */
+function _prodInit() {
+    try {
+        _prodRef = db.ref('fc_v46_production');
+        _prodRef.on('value', snap => {
+            const v = snap.val() || {}; let changed = false;
+            Object.keys(v).forEach(fk => {
+                const r = v[fk]; if (!r || !r.k || _prodPend[r.k]) return;
+                const o = prodMap[r.k];
+                if (!o || o.kg !== r.kg || o.rq !== r.rq || o.date !== r.date || o.at !== r.at) { prodMap[r.k] = r; changed = true; }
+            });
+            if (changed) { _prodSave(); _prodRefresh(); }
+        }, err => { console.warn('production sync', err); });
+        db.ref('.info/connected').on('value', s => { if (s.val() === true) _prodFlush(); });
+    } catch (e) { console.warn('production init', e); }
+}
+function _prodSyncFailed(e) {
+    console.warn('production upload', e);
+    if (_prodWarned) return; _prodWarned = true;
+    showToast('⚠ Production is saved on this phone, but not online' + (/permission/i.test(String(e && e.message || e)) ? ' (database rules block it)' : ''), 6000);
+}
+function _prodFlush() {
+    if (!_prodRef) return;
+    Object.keys(_prodPend).forEach(k => {
+        const rec = prodMap[k];
+        if (!rec) { delete _prodPend[k]; return; }
+        const force = _prodPend[k] === 2, at = rec.at;
+        try {
+            // a newer sheet already online (scanned on another phone) is never overwritten by an older one
+            _prodRef.child(_prodFbKey(k)).transaction(
+                cur => (!force && cur && ((cur.date || 0) > (rec.date || 0) || ((cur.date || 0) === (rec.date || 0) && (cur.at || 0) > at))) ? undefined : rec,
+                (err, done, snap) => {
+                    if (err) return _prodSyncFailed(err);
+                    if (!prodMap[k] || prodMap[k].at !== at) return;
+                    delete _prodPend[k];
+                    const srv = !done && snap && snap.val();
+                    if (srv) prodMap[k] = srv;
+                    _prodSave(); if (srv) _prodRefresh();
+                }, false);
+        } catch (e) { _prodSyncFailed(e); }
+    });
+}
+function _prodRefresh() {
+    try {
+        const a = document.querySelector('.screen.active');
+        if (a) _renderScreenContent(a.id);
+        if (a && a.id === 'home-screen' && typeof renderPartyPeek === 'function') renderPartyPeek();
+        if (a && a.id === 'consolidated-screen' && document.getElementById('combinedResultCont').style.display === 'block') calculateCombinedSummary();
+    } catch (e) { console.warn('production refresh', e); }
+}
+
+/* ── reading the PDF ──────────────────────────────────────────── */
+const _PROD_CARD_RE = /^[A-Z]{0,6}-?\d{2,8}(?:[-\/.]?[A-Z0-9]{1,4})?$/i;
+const _PROD_NUM_RE = /^-?\d+(?:\.\d+)?$/;
+
+/* pages: [[{s, x, y, w}]] — y grows upwards. Works from the column headings, so wider,
+   narrower or extra pages do not matter. */
+function prodParsePages(pages) {
+    if (!pages.some(p => p.length)) throw new Error('This PDF has no text in it (it is a photo or a scan). Export the Production Sheet from the ERP as PDF.');
+    let cols = null, grand = null, printedTs = 0, printed = '';
+    const rows = [], missed = [], badFilters = [];
+
+    const lineText = (items) => {
+        const lines = [];
+        items.slice().sort((a, b) => b.y - a.y).forEach(t => {
+            const l = lines[lines.length - 1];
+            if (l && Math.abs(l.y - t.y) <= 4) l.items.push(t); else lines.push({ y: t.y, items: [t] });
+        });
+        // some generators draw text letter by letter: only a real gap becomes a space
+        return lines.map(l => l.items.sort((a, b) => a.x - b.x).reduce((out, t, i, all) => out + (i && t.x - (all[i - 1].x + all[i - 1].w) > 1.2 ? ' ' : '') + t.s, ''));
+    };
+
+    pages.forEach((raw, pi) => {
+        // a generator may draw two numbers as one piece of text — split them
+        const items = [];
+        raw.forEach(t => {
+            if (/^-?[\d,.]+(?:\s+-?[\d,.]+)+$/.test(t.s)) {
+                const per = t.w / t.s.length; let at = 0;
+                t.s.split(/(\s+)/).forEach(part => { if (part.trim()) items.push({ s: part, x: t.x + at * per, y: t.y, w: part.length * per }); at += part.length; });
+            } else items.push(t);
+        });
+
+        if (!printedTs) {
+            for (const line of lineText(items)) {
+                const m = line.match(/Printed\s*on\s*:?\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?/i);
+                if (!m) continue;
+                let h = +(m[4] || 0); const ap = (m[7] || '').toUpperCase();
+                if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+                printedTs = new Date(+m[3], +m[2] - 1, +m[1], h, +(m[5] || 0), +(m[6] || 0)).getTime();
+                printed = m[1] + '/' + m[2] + '/' + m[3] + (m[4] ? ' ' + m[4] + ':' + m[5] + (ap ? ' ' + ap : '') : '');
+                break;
+            }
+        }
+
+        // column headings (repeated or not on later pages)
+        let bodyTop = Infinity;
+        const cardHdr = items.find(t => /^card(\s*no\.?)?$/i.test(t.s) && items.some(k => /^kg$/i.test(k.s) && Math.abs(k.y - t.y) < 30));
+        if (cardHdr) {
+            const kgs = items.filter(t => /^kg$/i.test(t.s) && Math.abs(t.y - cardHdr.y) < 30);
+            const rqs = items.filter(t => /^(rq|roll|rolls)$/i.test(t.s) && Math.abs(t.y - cardHdr.y) < 30);
+            if (kgs.length && rqs.length) {
+                const row = items.filter(t => t !== cardHdr && Math.abs(t.y - cardHdr.y) < 9);
+                const prev = row.filter(t => t.x + t.w <= cardHdr.x + 1).sort((a, b) => (b.x + b.w) - (a.x + a.w))[0];
+                const next = row.filter(t => t.x >= cardHdr.x + cardHdr.w - 1).sort((a, b) => a.x - b.x)[0];
+                const nums = kgs.map(t => ({ t: 'kg', c: t.x + t.w / 2 })).concat(rqs.map(t => ({ t: 'rq', c: t.x + t.w / 2 }))).sort((a, b) => a.c - b.c);
+                let gap = Infinity; nums.forEach((n, i) => { if (i) gap = Math.min(gap, n.c - nums[i - 1].c); });
+                cols = {
+                    cardL: prev ? prev.x + prev.w : cardHdr.x - 30,
+                    cardR: next ? next.x : cardHdr.x + cardHdr.w + 40,
+                    nums, gap: isFinite(gap) ? gap : 24,
+                    totKg: nums.filter(n => n.t === 'kg').pop(), totRq: nums.filter(n => n.t === 'rq').pop()
+                };
+                bodyTop = Math.min(cardHdr.y, kgs[0].y) - 3;
+                if (pi === 0) {
+                    lineText(items.filter(t => t.y > cardHdr.y + 9)).forEach(line => {
+                        const re = /\b(Date|Mc\s*Type|Mc\s*Dia|Machine|Floor|Pro\.?\s*Status)\s*:\s*([^,]*?)\s*(?=,|$)/gi; let m;
+                        while ((m = re.exec(line))) if (m[2] && !/^all$/i.test(m[2])) badFilters.push({ name: m[1], value: m[2] });
+                    });
+                }
+            }
+        }
+        if (!cols) return;
+
+        const body = items.filter(t => t.y < bodyTop);
+        // numbers in the Day / Night / Total columns, grouped into printed lines
+        const lines = [];
+        body.forEach(t => {
+            const v = t.s.replace(/,/g, '');
+            if (!_PROD_NUM_RE.test(v)) return;
+            const c = t.x + t.w / 2;
+            let col = null, best = Math.max(14, cols.gap);
+            cols.nums.forEach(n => { const d = Math.abs(n.c - c); if (d < best) { best = d; col = n; } });
+            if (!col) return;
+            let l = lines.find(x => Math.abs(x.y - t.y) <= 4);
+            if (!l) lines.push(l = { y: t.y, kg: null, rq: null });
+            if (col === cols.totKg) l.kg = parseFloat(v);
+            if (col === cols.totRq) l.rq = parseFloat(v);
+        });
+        lines.sort((a, b) => b.y - a.y);
+
+        const cardItems = body.filter(t => { const c = t.x + t.w / 2; return c > cols.cardL - 1 && c < cols.cardR + 1; });
+        const used = new Set();
+        lines.forEach((l, i) => {
+            if (l.kg === null) return;
+            const up = i ? (lines[i - 1].y + l.y) / 2 : bodyTop;
+            const down = i < lines.length - 1 ? (l.y + lines[i + 1].y) / 2 : l.y - 30;
+            const here = cardItems.filter(t => t.y <= up && t.y > down).sort((a, b) => (Math.abs(a.y - b.y) > 3 ? b.y - a.y : a.x - b.x));
+            let name = here.map(t => t.s).join('').replace(/\s+/g, ''), taken = here;   // a narrow cell may wrap the number
+            if (!_PROD_CARD_RE.test(name)) {
+                const one = here.filter(t => _PROD_CARD_RE.test(t.s.replace(/\s+/g, ''))).sort((a, b) => Math.abs(a.y - l.y) - Math.abs(b.y - l.y))[0];
+                name = one ? one.s.replace(/\s+/g, '') : ''; taken = one ? [one] : [];
+            }
+            if (!name) { grand = { kg: l.kg, rq: l.rq }; return; }          // the grand-total line has no card
+            taken.forEach(t => used.add(t));
+            rows.push({ card: name.toUpperCase(), kg: l.kg, rq: l.rq || 0 });
+        });
+        cardItems.forEach(t => { const n = t.s.replace(/\s+/g, ''); if (!used.has(t) && /^[A-Z]{1,6}-?\d{3,8}$/i.test(n)) missed.push(n.toUpperCase()); });
+    });
+
+    if (!cols) throw new Error('This does not look like a Production Sheet — no "Card", "KG" and "RQ" column headings found.');
+    if (!rows.length) throw new Error('No card totals found in this sheet.');
+
+    const by = new Map();
+    rows.forEach(r => {
+        const k = prodKeyOf(r.card), o = by.get(k);
+        if (o) { o.kg = Math.round((o.kg + r.kg) * 100) / 100; o.rq += r.rq; o.lines++; }
+        else by.set(k, { k, card: r.card, kg: r.kg, rq: r.rq, lines: 1 });
+    });
+    const warnings = [];
+    const sumKg = rows.reduce((a, r) => a + r.kg, 0), sumRq = rows.reduce((a, r) => a + r.rq, 0);
+    if (grand && (Math.abs(sumKg - grand.kg) > 1 + rows.length * 0.5 || (grand.rq !== null && sumRq !== grand.rq)))
+        warnings.push('The sheet\'s grand total is ' + _pKg(grand.kg) + ' kg / ' + grand.rq + ' rl, but the cards read add up to ' + _pKg(sumKg) + ' kg / ' + sumRq + ' rl. Check the figures below against the sheet.');
+    if (missed.length) warnings.push('No total could be read for: ' + [...new Set(missed)].join(', '));
+    badFilters.forEach(f => warnings.push('This sheet was filtered by ' + f.name + ' = ' + f.value + ', so its totals may not be the full production till today.'));
+    return { cards: [...by.values()], grand, printedTs, printed, filters: badFilters, warnings };
+}
+
+async function prodReadPdf(file) {
+    if (!window.pdfjsLib) throw new Error('The PDF reader is not loaded. Connect to the internet and reopen the app.');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+        pages.push(tc.items.filter(t => t.str && t.str.trim()).map(t => {
+            const m = pdfjsLib.Util.transform(vp.transform, t.transform);   // also handles rotated pages
+            return { s: t.str.trim(), x: m[4], y: vp.height - m[5], w: t.width };
+        }));
+    }
+    return prodParsePages(pages);
+}
+
+/* ── scan → check → save ──────────────────────────────────────── */
+function prodPickFile() {
+    let inp = document.getElementById('prodFileInp');
+    if (!inp) {
+        inp = document.createElement('input');
+        inp.type = 'file'; inp.id = 'prodFileInp'; inp.accept = 'application/pdf,.pdf'; inp.multiple = true; inp.style.display = 'none';
+        inp.addEventListener('change', () => { const f = [...inp.files]; inp.value = ''; if (f.length) prodHandleFiles(f); });
+        document.body.appendChild(inp);
+    }
+    inp.click();
+}
+async function prodHandleFiles(files) {
+    showToast('⏳ Reading production sheet…', 60000);
+    const merged = new Map(), warnings = [], sheets = [];
+    for (const f of files) {
+        try {
+            const r = await prodReadPdf(f);
+            const date = r.printedTs || Date.now();
+            sheets.push(r.printed || f.name);
+            if (!r.printedTs) warnings.push((files.length > 1 ? f.name + ': ' : '') + 'No “Printed on” date found, so this is treated as the newest sheet.');
+            r.warnings.forEach(w => warnings.push((files.length > 1 ? f.name + ': ' : '') + w));
+            const dated = r.filters.some(x => /^date$/i.test(x.name));
+            r.cards.forEach(c => {
+                const rec = Object.assign({}, c, { date, printed: r.printed, dated, filtered: r.filters.length > 0 });
+                const o = merged.get(c.k);                              // same card in two files: the newer sheet counts
+                if (!o || date >= o.date) merged.set(c.k, rec);
+            });
+        } catch (e) {
+            console.warn('production sheet', e);
+            warnings.push((f.name || 'File') + ': ' + (e && e.message || e));
+        }
+    }
+    showToast(merged.size ? '✓ ' + merged.size + ' card' + (merged.size !== 1 ? 's' : '') + ' read' : '⚠ Nothing could be read', 2200);
+    _prodShowPreview([...merged.values()], warnings, sheets);
+}
+function _prodShowPreview(cards, warnings, sheets) {
+    prodClosePreview();
+    const profCount = new Map();
+    profiles.forEach(p => { const k = prodKeyOf(p.cardName); profCount.set(k, (profCount.get(k) || 0) + 1); });
+    cards.sort((a, b) => a.card.localeCompare(b.card, undefined, { numeric: true }));
+    cards.forEach(c => {
+        const o = prodMap[c.k], flags = [];
+        c.older = !!(o && o.date > c.date);
+        const lower = !!(o && (c.kg < o.kg - 0.005 || c.rq < o.rq));
+        if (c.older) flags.push('Older than the sheet already saved (' + (o.printed || '') + ')');
+        else if (lower) flags.push('Lower than the saved total');
+        if (c.dated) flags.push('Sheet is filtered by date');
+        if (!profCount.has(c.k)) flags.push('No profile with this card number yet');
+        else if (profCount.get(c.k) > 1) flags.push(profCount.get(c.k) + ' profiles use this card number');
+        c.flags = flags;
+        c.on = !(c.older || c.dated || (lower && c.filtered));
+    });
+    _prodPreview = cards;
+    const ov = document.createElement('div'); ov.className = 'prod-ov'; ov.id = 'prodOv';
+    const totKg = cards.reduce((a, c) => a + c.kg, 0), totRq = cards.reduce((a, c) => a + c.rq, 0);
+    ov.innerHTML = '<div class="prod-sheet" role="dialog" aria-label="Production sheet">'
+        + '<h3>🏭 Production sheet</h3>'
+        + '<div class="ps-sub">' + (cards.length ? cards.length + ' card' + (cards.length !== 1 ? 's' : '') + ' · ' + _pKg(totKg) + ' kg · ' + totRq + ' rl' + (sheets.length ? ' · printed ' + _esc(sheets.join(', ')) : '')
+            + '<br>These are totals till today. Saving replaces each card\'s old figure.' : 'Nothing to save.') + '</div>'
+        + warnings.map(w => '<div class="ps-warn">⚠ ' + _esc(w) + '</div>').join('')
+        + '<div class="ps-list">' + cards.map((c, i) => {
+            const o = prodMap[c.k];
+            const dk = o ? Math.round((c.kg - o.kg) * 100) / 100 : 0, dr = o ? c.rq - o.rq : 0;
+            const was = !o ? 'First scan' : (!dk && !dr) ? 'No change' : 'Was ' + _pKg(o.kg) + ' kg · ' + o.rq + ' rl  (' + (dk >= 0 ? '+' : '') + _pKg(dk) + ' kg, ' + (dr >= 0 ? '+' : '') + dr + ' rl)';
+            return '<label class="ps-row"><input type="checkbox" data-i="' + i + '"' + (c.on ? ' checked' : '') + ' onchange="_prodTick(this)">'
+                + '<span class="ps-mid"><span class="ps-card">' + _esc(c.card) + '</span><span class="ps-was" style="display:block">' + was + (c.lines > 1 ? ' · ' + c.lines + ' lines added' : '') + '</span>'
+                + c.flags.map(f => '<span class="ps-flag">⚠ ' + _esc(f) + '</span>').join('') + '</span>'
+                + '<span class="ps-new">' + _pKg(c.kg) + ' kg<span>' + c.rq + ' rl</span></span></label>';
+        }).join('') + '</div>'
+        + '<div class="ps-btns"><button type="button" onclick="prodClosePreview()">Cancel</button><button type="button" class="go" id="prodGo" onclick="prodConfirm()"></button></div></div>';
+    document.body.appendChild(ov);
+    _prodCount();
+}
+function _prodTick(el) { if (_prodPreview) { _prodPreview[+el.dataset.i].on = el.checked; _prodCount(); } }
+function _prodCount() {
+    const b = document.getElementById('prodGo'); if (!b) return;
+    const n = (_prodPreview || []).filter(c => c.on).length;
+    b.textContent = n ? 'Save ' + n + ' card' + (n !== 1 ? 's' : '') : 'Nothing ticked';
+    b.disabled = !n;
+}
+function prodClosePreview() { const o = document.getElementById('prodOv'); if (o) o.remove(); _prodPreview = null; }
+function prodConfirm() {
+    const list = (_prodPreview || []).filter(c => c.on);
+    if (!list.length) return;
+    prodStore(list);
+    prodClosePreview();
+    if (typeof triggerHaptic === 'function') triggerHaptic();
+    showToast('✓ Production saved for ' + list.length + ' card' + (list.length !== 1 ? 's' : ''));
+}
+function prodStore(list) {
+    const now = Date.now();
+    list.forEach(c => {
+        const o = prodMap[c.k];
+        const rec = { k: c.k, card: c.card, kg: c.kg, rq: c.rq, date: c.date, printed: c.printed || '', at: now };
+        if (o) { rec.prevKg = o.kg; rec.prevRq = o.rq; }
+        prodMap[c.k] = rec;
+        _prodPend[c.k] = c.older ? 2 : 1;       // ticking an older sheet on purpose overrides the newer one
+    });
+    _prodSave(); _prodFlush(); _prodRefresh();
+}
+
+/* ── Profiles: total production till today (closed until tapped) ── */
+let _prodOpen = false;
+function prodTogglePanel() { _prodOpen = !_prodOpen; renderProdPanel(); }
+function renderProdPanel() {
+    const sum = document.getElementById('pfSummary'); if (!sum) return;
+    let el = document.getElementById('prodPanel');
+    if (!el) { el = document.createElement('div'); el.id = 'prodPanel'; sum.parentNode.insertBefore(el, sum); }
+    const all = Object.keys(prodMap).map(k => prodMap[k]);
+    if (!all.length) { el.className = ''; el.innerHTML = ''; return; }
+    const kg = all.reduce((a, r) => a + (+r.kg || 0), 0), rq = all.reduce((a, r) => a + (+r.rq || 0), 0);
+    const n0 = v => Math.round(v).toLocaleString('en-US');
+    el.className = 'prod-panel' + (_prodOpen ? ' open' : '');
+    let body = '';
+    if (_prodOpen) {
+        const done = all.reduce((a, r) => a + prodDelivered(r.k), 0), bal = kg - done;
+        const lastAt = all.reduce((a, r) => Math.max(a, r.at || 0), 0);
+        const last = all.filter(r => r.at === lastAt);
+        const lastAdd = last.reduce((a, r) => a + (r.prevKg !== undefined ? r.kg - r.prevKg : 0), 0);
+        const lastRl = last.reduce((a, r) => a + (r.prevRq !== undefined ? r.rq - r.prevRq : 0), 0);
+        const newest = all.reduce((a, r) => (!a || (r.date || 0) > (a.date || 0)) ? r : a, null);
+        const cell = (v, label, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><b>' + v + '</b><span>' + label + '</span></div>';
+        body = '<div class="pp-nums">' + cell(n0(kg), 'kg produced') + cell(n0(done), 'kg delivered') + cell((bal < -0.5 ? '−' : '') + n0(Math.abs(bal)), 'kg prod balance', bal < -0.5 ? 'neg' : '')
+            + cell(n0(rq), 'rolls produced') + cell(n0(all.length), 'card' + (all.length !== 1 ? 's' : '') + ' scanned') + '</div>'
+            + '<div class="pp-foot">' + (newest && newest.printed ? 'Latest sheet: ' + _esc(newest.printed) : '')
+            + (lastAdd || lastRl ? '<br>Last scan added ' + _pSigned(lastAdd) + ' kg · ' + _pSigned(lastRl) + ' rl' : '') + '</div>';
+    }
+    el.innerHTML = '<button type="button" class="pp-bar" aria-expanded="' + _prodOpen + '" onclick="prodTogglePanel()">'
+        + '<span class="pp-title">🏭 Production</span><span class="pp-sum">' + n0(kg) + ' kg</span><span class="pp-chev">▾</span></button>'
+        + '<div class="pp-body">' + body + '</div>';
+}
 </script>
 <script>
 /* ── Speed: serialize each session ONCE per change instead of 5–8 times per save ───────────────
@@ -6957,6 +7459,7 @@ function _renderProgressCard(m, card, lifeDel, lifeRl) {
     $('pmBalL').textContent = over ? 'Over' : 'Balance';
     $('pmBal').textContent = over ? Math.abs(bal).toFixed(2) : bal.toFixed(2);
     $('pmTgt').textContent = qty % 1 ? qty.toFixed(2) : String(qty);
+    $('pmProd').innerHTML = prodLineHtml({ cardName: m.cardName || (card && card.name), qty: m.qty }, true);
     $('pmBar').style.width = barWidth(perc);
     $('pmBar').style.background = col;
     const avg = lifeRl > 0 ? lifeDel / lifeRl : 0;
@@ -7807,6 +8310,7 @@ function _applyProfileSnap(snap) {
     }
 }
 profileRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyProfileSnap(s)) : _applyProfileSnap(s));
+_prodInit();   // production totals from the ERP Production Sheet
 
 /* ══════════════════════════════════════════════════════════════
    GOMEZ DRIVE INBOX
@@ -10398,11 +10902,13 @@ function _updateSessionBalanceWidgetBody() {
 
     let totalQty = 0, totalBilled = 0, totalRolls = 0, totalNoBill = 0, matchCount = 0;
     const sessProfs = getSessionProfiles(s);
+    const prodList = [];
     s.cards.forEach(c => {
         const mp = sessProfs.find(p =>
             (p.cardName || '').toLowerCase().trim() === (c.name || '').toLowerCase().trim()
         );
         if (mp && mp.qty > 0) {
+            prodList.push(mp);
             totalQty    += mp.qty;
             totalBilled += getLifetimeDelivery(mp.party, c.name);
             totalRolls  += getLifetimeRolls(mp.party, c.name);
@@ -10428,6 +10934,7 @@ function _updateSessionBalanceWidgetBody() {
                 : remaining.toFixed(2) + ' <span>kg left</span>';
         document.getElementById('sbwDelivered').textContent = totalDel.toFixed(2);
         document.getElementById('sbwTarget').textContent    = totalQty.toFixed(2);
+        document.getElementById('sbwProd').innerHTML        = prodAggHtml(prodList);
         document.getElementById('sbwCards').textContent     = matchCount + (matchCount !== 1 ? ' cards' : ' card');
         document.getElementById('sbwRolls').textContent     = totalRolls + (totalRolls !== 1 ? ' rolls' : ' roll');
         document.getElementById('sbwPct').textContent       = doneP.toFixed(1) + '%';
@@ -12132,7 +12639,7 @@ function confirmAddCard(sel) {
             `${del.toFixed(2)} kg delivered · ${rl} roll${rl!==1?'s':''}` +
             (closedMatch.qty > 0
                 ? ` · <span style="color:${bal < 0 ? '#dc2626' : '#64748b'}">Bal: ${bal < 0 ? '−' + Math.abs(bal).toFixed(2) + ' kg over' : bal.toFixed(2) + ' kg left'}</span>`
-                : '');
+                : '') + prodMiniHtml(closedMatch);
         // Close the add-card modal so the warning is clearly visible
         closeAddModal();
         const _rb = document.getElementById('ccwReopenBtn');
@@ -12368,7 +12875,7 @@ function _bulkClosedShow() {
         `${del.toFixed(2)} kg delivered · ${rl} roll${rl!==1?'s':''}` +
         (cp.qty > 0
             ? ` · <span style="color:${bal < 0 ? '#dc2626' : '#64748b'}">Bal: ${bal < 0 ? '−' + Math.abs(bal).toFixed(2) + ' kg over' : bal.toFixed(2) + ' kg left'}</span>`
-            : '');
+            : '') + prodMiniHtml(cp);
     const bc = document.getElementById('ccwBulkCounter');
     if (bc) { bc.style.display = q.list.length > 1 ? 'block' : 'none'; bc.textContent = `CLOSED CARD ${q.idx + 1} OF ${q.list.length}`; }
     const rb = document.getElementById('ccwReopenBtn'); if (rb) rb.innerHTML = '🔓 Reopen &amp; Add';
@@ -13305,6 +13812,7 @@ function _renderProfilesImpl() {
     const dupCount = dupGroups.size;
     if (badge) badge.textContent = `${filtered.length} profile${filtered.length!==1?'s':''}${closedCount > 0 ? ' · ' + closedCount + ' closed' : ''}${dupCount > 0 ? ' · ' + dupCount + ' possible duplicate' + (dupCount!==1?'s':'') : ''}`;
 
+    renderProdPanel();
     pfRenderTop(filtered, dupGroups);
 
     cont.innerHTML = visible.map((p, idx) => {
@@ -13384,6 +13892,7 @@ function _renderProfilesImpl() {
             ${yarnMatchHTML}
             ${tags ? `<div class="pf-tags">${tags}</div>` : ''}
             ${body}
+            ${prodLineHtml(p, !isClosed)}
             ${(datesL || lastR) ? `<div class="pf-dates"><div>${datesL}</div><div class="last">${lastR}</div></div>` : ''}
             <div class="prof-item-btns">
                 <button class="btn-chip" onclick="event.stopPropagation(); openProfModal('${p.id}')">✏️ Edit</button>
@@ -13423,7 +13932,7 @@ function toggleProfileClosed(id) {
         const pct    = p.qty > 0 ? calcPct(p.qty, del).toFixed(1) + '%' : '—';
         const balTxt = p.qty > 0 ? (bal < 0 ? Math.abs(bal).toFixed(2) + ' kg over' : bal.toFixed(2) + ' kg remaining') : 'No target set';
         document.getElementById('crModalCardName').textContent = p.cardName + ' · ' + p.party;
-        document.getElementById('crModalStats').textContent    = 'Delivered: ' + del.toFixed(2) + ' kg (' + pct + ')  ·  Balance: ' + balTxt;
+        document.getElementById('crModalStats').textContent    = 'Delivered: ' + del.toFixed(2) + ' kg (' + pct + ')  ·  Balance: ' + balTxt + (prodTxt(p) ? '  ·  ' + prodTxt(p) : '');
         document.getElementById('crReasonInp').value           = p.closeReason || '';
         // Reset settlement toggle
         _crSettledChecked = false;
@@ -13475,7 +13984,7 @@ function openBalSettleModal(id) {
     const bal = calcBal(p.qty, del);
     _bsmProfileId = id;
     document.getElementById('bsmCardName').textContent = p.cardName + ' · ' + p.party;
-    document.getElementById('bsmStats').textContent    = 'Delivered: ' + del.toFixed(2) + ' kg  ·  Real balance: ' + (bal > 0 ? bal.toFixed(2) + ' kg' : bal < 0 ? Math.abs(bal).toFixed(2) + ' kg over' : '0 kg');
+    document.getElementById('bsmStats').textContent    = 'Delivered: ' + del.toFixed(2) + ' kg  ·  Real balance: ' + (bal > 0 ? bal.toFixed(2) + ' kg' : bal < 0 ? Math.abs(bal).toFixed(2) + ' kg over' : '0 kg') + (prodTxt(p) ? '  ·  ' + prodTxt(p) : '');
     const inp = document.getElementById('bsmAmountInp');
     inp.value = bal > 0 ? bal.toFixed(2) : '0';
     document.getElementById('bsmHint').textContent = bal > 0 ? 'Default = full remaining balance (' + bal.toFixed(2) + ' kg)' : 'Enter the agreed settlement amount';
@@ -17242,7 +17751,7 @@ function openPartyDetail(i) {
         <div><div class="sum-footer-item-lbl">Rolls</div><div class="sum-footer-item-val">${totalRolls}</div></div>
         <div><div class="sum-footer-item-lbl">Balance</div><div class="sum-footer-item-val">${fmtBal(totalBal)}</div></div>
         <div><div class="sum-footer-item-lbl">Completed</div><div class="sum-footer-item-val">${doneCount}/${profCount}</div></div>
-    `;
+    ` + prodAggHtml(partyProfiles.filter(p => !p.closed && p.qty > 0));
 
     _renderPartyDetailBin();
     _renderPartyDetailAddr();
@@ -17718,6 +18227,7 @@ function showCardHistory(id) {
     document.getElementById('histBalLabel').textContent = 'Balance';
     balEl.textContent = fmtBalPlain(histBal) + (histBal < 0 ? ' kg OVER' : ' kg');
     balEl.style.color = histBal < 0 ? '#dc2626' : '#f59e0b';
+    document.getElementById('histProd').innerHTML = prodLineHtml(p, true);
 
     const banner = document.getElementById('histSettledBanner');
     if (p.balSettled) {
@@ -18039,7 +18549,7 @@ function _openProgFilterModalImpl() {
                     + '<div style="display:flex;align-items:center;gap:5px;margin-top:2px;flex-wrap:wrap;">'
                     + '<span style="color:var(--muted);font-size:11px;">' + _esc(p.party) + '</span>'
                     + '<span class="co-badge co-' + pCo + '">' + coDisplayLabel(pCo) + '</span>'
-                    + '</div>';
+                    + '</div>' + prodMiniHtml(p);
                 cardPanel.appendChild(d);
             });
 
@@ -18260,6 +18770,7 @@ function _clearSummaryResult() {
     text('sumOvTarget', '0.00');
     text('sumOvBal',    '0.00');
     text('sumOvDone',   '0 / 0');
+    text('sumOvProd',   '');
     const bar = byId('sumOvBar'); if (bar) bar.style.width = '0%';
     const bal = byId('sumOvBal'); if (bal) bal.className = 'sum-ov-stat-val red';
 }
@@ -18622,6 +19133,7 @@ function _renderSummaryPickerImpl() {
             rows.push(`<div class="spick-group-header" style="flex-wrap:wrap;row-gap:3px;">
                 <span style="cursor:pointer;flex:1;min-width:0;" onclick='openProgramDetail(${cardIds})'>📦 ${party} <span style="font-weight:500;opacity:.7;">${cards.length} card${cards.length!==1?'s':''} · ${partyTotKg.toFixed(1)}/${totTarget.toFixed(1)} kg · ${totPct.toFixed(0)}% · ${partyTotBal.toFixed(1)} bal${partyNoBill > 0 ? ` · <span style="color:#ea580c;">⚠ ${partyNoBill.toFixed(1)} no-bill</span>` : ''} ›</span></span>
                 <span class="spick-group-sel" onclick="event.stopPropagation();sumSelectPartyCards('${party.replace(/'/g,"\\'")}',${allSel})">${allSel?'✓ Deselect':'Select all'}</span>
+                ${prodAggHtml(cards)}
             </div>`);
             cards.forEach(p => rows.push(p));
         });
@@ -18655,6 +19167,7 @@ function _renderSummaryPickerImpl() {
             rows.push(`<div class="spick-group-header" style="background:#fdf4ff;border-color:#e9d5ff;flex-wrap:wrap;row-gap:3px;">
                 <span style="color:#7c3aed;cursor:pointer;flex:1;min-width:0;" onclick='openProgramDetail(${cardIds})'>📋 ${g.prog} <span style="font-weight:500;opacity:.7;">— ${g.party} · ${cards.length} card${cards.length!==1?'s':''} · ${totDel.toFixed(1)}/${totTarget.toFixed(1)} kg · ${totPct.toFixed(0)}% · ${totBal.toFixed(1)} bal${totNoBill > 0 ? ` · <span style="color:#ea580c;">⚠ ${totNoBill.toFixed(1)} no-bill</span>` : ''} ›</span></span>
                 <span class="spick-group-sel" onclick='event.stopPropagation();(function(){const ids=${cardIds};const allSel=ids.every(id=>selectedSummaryProfiles.includes(id));if(allSel){selectedSummaryProfiles=selectedSummaryProfiles.filter(id=>!ids.includes(id));}else{ids.forEach(id=>{if(!selectedSummaryProfiles.includes(id))selectedSummaryProfiles.push(id);});}renderSummaryPicker();})()'>${allSel?'✓ Deselect':'Select all'}</span>
+                ${prodAggHtml(cards)}
             </div>`);
             cards.forEach(p => rows.push(p));
         });
@@ -18739,7 +19252,7 @@ function openProgramDetail(ids) {
     document.getElementById('pdStatsGrid').innerHTML = `
         <div class="sum-res-stat4"><div class="sum-res-stat4-lbl">Delivered</div><div class="sum-res-stat4-val green">${totDel.toFixed(2)}</div></div>
         <div class="sum-res-stat4"><div class="sum-res-stat4-lbl">Balance</div><div class="sum-res-stat4-val${totBal>0?' red':''}">${totBal.toFixed(2)}</div></div>
-        <div class="sum-res-stat4"><div class="sum-res-stat4-lbl">Rolls</div><div class="sum-res-stat4-val">${totRolls}</div></div>`;
+        <div class="sum-res-stat4"><div class="sum-res-stat4-lbl">Rolls</div><div class="sum-res-stat4-val">${totRolls}</div></div>` + prodAggHtml(cardRows.map(r => r.p));
 
     const chip = (label, count, color, bg) => count > 0
         ? `<span style="font-size:10px;font-weight:700;padding:3px 9px;border-radius:6px;background:${bg};color:${color};">${label} ${count}</span>` : '';
@@ -18758,6 +19271,7 @@ function openProgramDetail(ids) {
                 <strong style="font-size:12.5px;${p.closed?'color:#94a3b8;':''}">${p.cardName}</strong>
                 <span class="co-badge co-${effCompany(p)}" style="margin-left:5px;vertical-align:middle;${p.closed?'opacity:.6;':''}">${coDisplayLabel(effCompany(p))}</span>
                 <div style="font-size:10px;color:var(--muted);">${del.toFixed(1)} / ${p.qty>0?p.qty.toFixed(1):'—'} kg${p.closed?' · 🔒 closed':''}</div>
+                ${prodMiniHtml(p)}
             </div>
             <strong style="font-size:11px;flex-shrink:0;margin-left:8px;color:${p.closed?'#94a3b8':over?'#dc2626':pct>=100?'#059669':'var(--ink)'};font-family:Arial,sans-serif;">${p.closed?'—':pct.toFixed(0)+'%'}</strong>
         </div>`).join('');
@@ -18914,6 +19428,7 @@ function _buildSpickItem(p) {
                 </span>
                 <span class="spick-bal-pill ${p.closed ? 'low' : pillCls}" style="${p.closed ? 'opacity:.6;' : ''}">${p.closed ? '🔒 Closed' : pillTxt}</span>
             </div>
+            ${prodMiniHtml(p)}
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">
                 <span class="spick-party-tag" style="${p.closed ? 'opacity:.6;' : ''}">${p.party}</span>
                 <span class="co-badge co-${effCompany(p)}" style="${p.closed ? 'opacity:.6;' : ''}">${coDisplayLabel(effCompany(p))}</span>
@@ -19142,6 +19657,7 @@ function calculateCombinedSummary() {
                 </div></div>
                 <div class="sum-res-stat4"><div class="sum-res-stat4-lbl">Done</div><div class="sum-res-stat4-val ${done?'green':''}">${pct.toFixed(1)}%</div></div>
             </div>
+            ${prodLineHtml(p)}
             ${lastDate !== '—' ? `<div class="sum-res-last">Last delivery: <b>${lastDate}</b> · <b>${lastAmt.toFixed(2)} kg</b> <span style="color:#94a3b8;font-weight:600;">— tap card for full history</span></div>` : ''}
             ${noBillKg > 0 ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:5px 9px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:8px;"><span style="font-size:10.5px;font-weight:800;color:#c2410c;letter-spacing:.2px;">⚠ NO BILL DELIVERY (included above)</span><span style="font-size:12px;font-weight:800;color:#c2410c;font-family:Arial,sans-serif;">${noBillKg.toFixed(1)} kg</span></div>` : ''}
             ${yarnBal !== null ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:7px 10px;background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:8px;">
@@ -19161,6 +19677,8 @@ function calculateCombinedSummary() {
     document.getElementById('sumOvBal').textContent    = fmtBalPlain(totalBal);
     document.getElementById('sumOvBal').className       = totalBal <= 0 ? 'sum-ov-stat-val' : 'sum-ov-stat-val red';
     document.getElementById('sumOvDone').textContent   = doneCount + ' / ' + selectedSummaryProfiles.length;
+    const _selProds = selectedSummaryProfiles.map(id => profiles.find(x => x.id === id)).filter(Boolean);
+    document.getElementById('sumOvProd').innerHTML = prodAggHtml(_selProds);
     document.getElementById('sumOverview').style.display = 'block';
 
     // ── Yarn overview panel (shown above the cards) ────────────────────
@@ -19285,6 +19803,7 @@ function calculateCombinedSummary() {
                 <div><div class="sum-footer-item-lbl">Total Balance</div><div class="sum-footer-item-val red">${fmtBalPlain(totalBal)} kg</div></div>
                 <div><div class="sum-footer-item-lbl">Overall Progress</div><div class="sum-footer-item-val">${overallPct.toFixed(1)}%</div></div>
                 <div><div class="sum-footer-item-lbl">Cards Done</div><div class="sum-footer-item-val green">${doneCount} / ${selectedSummaryProfiles.length}</div></div>
+                ${prodAggHtml(_selProds)}
                 ${settledLine}${noBillFooterLine}${yarnFooterLine}
             </div>
         </div>`;
@@ -19892,6 +20411,11 @@ function _repSubtotalRows(key, rl, kg, partial, bal) {
             &nbsp;·&nbsp; DELIVERED <b style="font-size:9px;color:#000;">${_repKg(bal.del)}</b>
             &nbsp;·&nbsp; ${over ? 'OVER' : 'BALANCE'} <b style="font-size:10px;color:${over ? '#b91c1c' : '#000'};">${_repBalText(bal.bal)}</b>
             &nbsp;<span style="font-weight:800;color:#000;">${bal.pct.toFixed(0)}%</span></div>`;
+        const pr = bal.prod;
+        if (pr) balHTML += `<div style="margin-top:2px;font-size:7.5px;font-weight:700;color:#0f766e;letter-spacing:.4px;white-space:nowrap;">
+            PRODUCED <b style="font-size:9px;">${_repKg(pr.kg)}</b> &nbsp;·&nbsp; ${pr.rq} ROLLS
+            &nbsp;·&nbsp; PROD BALANCE <b style="font-size:10px;">${pr.bal < -0.005 ? '−' : ''}${_repKg(Math.abs(pr.bal))}</b>
+            ${pr.scanned < pr.cards ? '&nbsp;(' + pr.scanned + ' of ' + pr.cards + ' cards)' : ''}</div>`;
     }
     return `<tr>
         <td colspan="5" style="${ink}border-left:3px solid #222;padding:6px 9px;font-family:'Inter',sans-serif;text-align:left;">
@@ -20146,13 +20670,14 @@ async function startReportQueue(cardsArr, mode, printWin) {
         const _sp = getSessionProfiles(s);
         const _balOf = (key) => {
             let target = 0, del = 0, n = 0;
+            const prodList = [];
             _sp.forEach(p => {
                 if (_grpOf(p) !== key) return;
                 const q = parseFloat(p.qty) || 0;
                 if (!(q > 0)) return;
-                target += q; del += _getEffectiveDelFast(p); n++;
+                target += q; del += _getEffectiveDelFast(p); n++; prodList.push(p);
             });
-            return n ? { target, del, bal: calcBal(target, del), pct: calcPct(target, del), n } : null;
+            return n ? { target, del, bal: calcBal(target, del), pct: calcPct(target, del), n, prod: prodAgg(prodList) } : null;
         };
         challanSummary.bal = {};
         challanSummary.projectNames.forEach(pr => { challanSummary.bal[pr] = _balOf(pr); });
@@ -22880,6 +23405,9 @@ function buildSummaryPageHTML(rowsHtml, pageNum, totalPages, overallPct, totalTa
     const balClass = totalBal < 0 ? 'balance-neg' : 'balance-pos';
     const progPx   = Math.min(100, overallPct).toFixed(1);
     const pendingCount = totalCount - doneCount;
+    const pa = prodAgg(selectedSummaryProfiles.map(id => profiles.find(x => x.id === id)).filter(Boolean));
+    const paBal = pa ? pa.bal.toFixed(2) : '';
+    const paPart = pa && pa.scanned < pa.cards ? ` (${pa.scanned}/${pa.cards} cards)` : '';
 
     const kpiBand = pageNum === 1 ? `
         <div class="rep-kpi-band">
@@ -22898,7 +23426,7 @@ function buildSummaryPageHTML(rowsHtml, pageNum, totalPages, overallPct, totalTa
             <div class="rep-kpi-card">
                 <div class="rep-kpi-label">Remaining Balance</div>
                 <div class="rep-kpi-val ${balClass}">${fmtBalPlain(totalBal)}<span style="font-size:9px;font-weight:700;margin-left:3px;">kg</span></div>
-                <div class="rep-kpi-sub">${pendingCount} card${pendingCount !== 1 ? 's' : ''} pending</div>
+                <div class="rep-kpi-sub">${pendingCount} card${pendingCount !== 1 ? 's' : ''} pending${pa ? `<br><b style="color:#0f766e;">Prod Bal ${paBal} kg${paPart}</b><br><span style="color:#0f766e;">Produced ${pa.kg.toFixed(2)} kg · ${pa.rq} rl</span>` : ''}</div>
                 <div class="rep-kpi-bar"><div class="rep-kpi-bar-fill" style="width:${(100 - parseFloat(progPx)).toFixed(1)}%;background:#000;"></div></div>
             </div>
             <div class="rep-kpi-card">
@@ -22926,6 +23454,7 @@ function buildSummaryPageHTML(rowsHtml, pageNum, totalPages, overallPct, totalTa
                 <span class="rep-stat-pill">Del: ${totalDel.toFixed(2)} kg</span>
                 <span class="rep-stat-pill">Target: ${totalTarget.toFixed(2)} kg</span>
                 <span class="rep-stat-pill">Bal: ${fmtBalPlain(totalBal)} kg</span>
+                ${pa ? `<span class="rep-stat-pill">Prod Bal: ${paBal} kg</span>` : ''}
             </div>
         </div>`;
 
@@ -22936,7 +23465,7 @@ function buildSummaryPageHTML(rowsHtml, pageNum, totalPages, overallPct, totalTa
                 <td style="text-align:right;font-size:14px;font-weight:900;font-family:Arial,sans-serif;color:#000;">${totalTarget.toFixed(2)}</td>
                 <td style="text-align:right;font-size:14px;font-weight:900;font-family:Arial,sans-serif;color:#000;">${totalDel.toFixed(2)}</td>
                 <td style="text-align:center;font-size:14px;font-weight:900;color:#000;">${totalRolls}</td>
-                <td style="text-align:right;font-size:14px;font-weight:900;font-family:Arial,sans-serif;color:#000;">${fmtBalPlain(totalBal)}</td>
+                <td style="text-align:right;font-size:14px;font-weight:900;font-family:Arial,sans-serif;color:#000;">${fmtBalPlain(totalBal)}${pa ? `<div style="font-size:7.5px;font-weight:800;color:#0f766e;line-height:1.35;white-space:nowrap;">Prod ${_pKg(pa.kg)}<br>${pa.rq} rl<br>P.Bal ${paBal}${pa.scanned < pa.cards ? `<br>${pa.scanned}/${pa.cards} cards` : ''}</div>` : ''}</td>
                 <td style="text-align:center;font-size:14px;font-weight:900;color:#000;">${overallPct.toFixed(1)}%</td>
                 <td style="text-align:center;font-size:12px;font-weight:900;color:#000;">${doneCount}/${totalCount}</td>
             </tr>
@@ -22961,6 +23490,7 @@ function buildSummaryPageHTML(rowsHtml, pageNum, totalPages, overallPct, totalTa
                     <span class="rep-footer-stat-val">${fmtBalPlain(totalBal)}</span>
                     <span class="rep-footer-stat-lbl">Balance kg</span>
                 </div>
+                ${pa ? `<div class="rep-footer-stat"><span class="rep-footer-stat-val">${paBal}</span><span class="rep-footer-stat-lbl">Prod Bal kg</span></div>` : ''}
                 <div class="rep-footer-stat">
                     <span class="rep-footer-stat-val">${overallPct.toFixed(1)}%</span>
                     <span class="rep-footer-stat-lbl">Complete</span>
@@ -22990,7 +23520,7 @@ function buildSummaryPageHTML(rowsHtml, pageNum, totalPages, overallPct, totalTa
                 <th style="width:48px;text-align:right;">Target<br><span style="font-weight:500;opacity:.7;">(kg)</span></th>
                 <th style="width:48px;text-align:right;">Delivered<br><span style="font-weight:500;opacity:.7;">(kg)</span></th>
                 <th style="width:30px;text-align:center;">Rolls</th>
-                <th style="width:48px;text-align:right;">Balance<br><span style="font-weight:500;opacity:.7;">(kg)</span></th>
+                <th style="width:62px;text-align:right;">Balance<br><span style="font-weight:500;opacity:.7;">(kg)</span></th>
                 <th style="width:32px;text-align:center;">Done<br><span style="font-weight:500;opacity:.7;">%</span></th>
                 <th style="width:54px;text-align:center;">Last Del</th>
                 <th style="width:54px;text-align:center;">🧵 Yarn<br><span style="font-weight:500;opacity:.7;">Rec / Bal</span></th>
@@ -23145,6 +23675,7 @@ async function downloadSummaryStatement() {
             <td style="text-align:right;font-size:10.5px;font-weight:800;font-family:Arial,sans-serif;color:${remainBalPdf <= 0 ? '#059669' : '#000'};">
                 ${remainBalPdf.toFixed(2)}
                 ${p.balSettled ? '<div style="font-size:7px;font-weight:800;color:#059669;margin-top:1px;">✅ SETTLED</div>' : ''}
+                ${(ps => ps ? `<div style="font-size:7px;font-weight:800;color:#0f766e;margin-top:2px;line-height:1.35;white-space:nowrap;">Prod ${_pKg(ps.kg)}<br>${ps.rq} rl<br>P.Bal ${ps.bal.toFixed(2)}</div>` : '')(prodStat(p))}
             </td>
             <td style="text-align:center;font-size:9.5px;font-weight:700;color:#000;">
                 ${effPct.toFixed(1)}%${pctBar}
@@ -23708,7 +24239,8 @@ function _delxProgramRows(recs) {
         const bal = booking > 0 ? Number(calcBal(booking, done).toFixed(2)) : '', pct = booking > 0 ? calcPct(booking, done) : '';
         const status = !(booking > 0) ? 'No booking qty' : noQty ? 'Check: ' + noQty + ' card(s) without qty' : bal < 0 ? 'Over delivered' : bal <= 0 ? 'Complete' : 'Pending';
         return { co: f.co, party: f.party, program: f.program || '(no program)', buyer: _delxUniq(all, p => p.buyerName), project: _delxUniq(all, p => p.project),
-                 cards: all.length, closed: all.filter(p => p.closed).length, booking, period: _delxSum(a, x => x.kg), bill, nbd, settled, done, bal, pct, status };
+                 cards: all.length, closed: all.filter(p => p.closed).length, booking, period: _delxSum(a, x => x.kg), bill, nbd, settled, done, bal, pct, status,
+                 ...(pa => ({ prodKg: pa ? pa.kg : '', prodRq: pa ? pa.rq : '', prodBal: pa && pa.bal !== null ? pa.bal : '', prodCards: pa ? pa.scanned + ' of ' + pa.cards : '' }))(prodAgg(all)) };
     }).sort((a, b) => _natCmp(a.party, b.party) || _natCmp(a.program, b.program));
 }
 function _delxProgramSheet(X, wb, top, recs) {
@@ -23718,6 +24250,7 @@ function _delxProgramSheet(X, wb, top, recs) {
         [C.sl, C.party, C.program, C.buyer, C.project, { h: 'Cards', w: 7, v: r => r.cards, t: 'int', sum: true }, { h: 'Closed Cards', w: 8, v: r => r.closed, t: 'int', sum: true },
          k('Booking (kg)', r => r.booking), k('In this report (kg)', r => r.period), k('Billed to date (kg)', r => r.bill), k('No Bill to date (kg)', r => r.nbd), k('Settled (kg)', r => r.settled),
          k('Total to date (kg)', r => r.done), k('Balance (kg)', r => r.bal, { sum: false, color: r => r.bal < 0 ? _XL.red : _XL.ink }),
+         k('Produced till today (kg)', r => r.prodKg), { h: 'Produced Rolls', w: 9, v: r => r.prodRq, t: 'int', sum: true }, k('Production Balance (kg)', r => r.prodBal, { sum: false, color: r => r.prodBal < 0 ? _XL.red : _XL.teal }), { h: 'Cards Scanned', w: 10, v: r => r.prodCards },
          { h: 'Done %', w: 9, v: r => r.pct, t: 'pct' }, { h: 'Status', w: 18, v: r => r.status, bold: true, color: tone, wrap: true }, C.co],
         _delxProgramRows(recs));
 }
@@ -23735,7 +24268,8 @@ function _delxCardRows(recs) {
                  yarn: (Array.isArray(p.yarnDetails) ? p.yarnDetails : []).map(y => [y.color, y.info].filter(Boolean).join(': ')).filter(Boolean).join('; '),
                  challans: _delxUniq(a, x => _delxCh(x).no), first: dated.length ? dated[0].date : '', last: dated.length ? dated[dated.length - 1].date : '',
                  fab: _delxSum(a.filter(x => !x.nb), x => x.kg), nbk: _delxSum(a.filter(x => x.nb), x => x.kg), kg: _delxSum(a, x => x.kg), rl: _delxSum(a, x => x.rl),
-                 booking: booking || '', done, bal: booking ? Number(calcBal(booking, done).toFixed(2)) : '', state: p.closed ? 'Closed' : 'Open' };
+                 booking: booking || '', done, bal: booking ? Number(calcBal(booking, done).toFixed(2)) : '', state: p.closed ? 'Closed' : 'Open',
+                 ...(ps => ({ prodKg: ps ? ps.kg : '', prodRq: ps ? ps.rq : '', prodBal: ps && ps.bal !== null ? ps.bal : '' }))(prodStat(p)) };
     }).sort((a, b) => _natCmp(a.party, b.party) || _natCmp(a.program, b.program) || _natCmp(a.card, b.card));
 }
 function _delxCardSheet(X, wb, top, recs) {
@@ -23746,6 +24280,7 @@ function _delxCardSheet(X, wb, top, recs) {
          txt('Challan No.', 'challans', 22), { h: 'First Delivery (report)', w: 12, v: r => r.first, t: 'date' }, { h: 'Last Delivery (report)', w: 12, v: r => r.last, t: 'date' },
          k('Fabric (kg)', r => r.fab), k('No Bill (kg)', r => r.nbk), k('In this report (kg)', r => r.kg), C.rolls,
          k('Booking (kg)', r => r.booking), k('Total to date (kg)', r => r.done), k('Balance (kg)', r => r.bal, { sum: false, color: r => r.bal < 0 ? _XL.red : _XL.ink }),
+         k('Produced till today (kg)', r => r.prodKg), { h: 'Produced Rolls', w: 9, v: r => r.prodRq, t: 'int', sum: true }, k('Production Balance (kg)', r => r.prodBal, { sum: false, color: r => r.prodBal < 0 ? _XL.red : _XL.teal }),
          { h: 'Card Status', w: 9, v: r => r.state, center: true }, C.co],
         _delxCardRows(recs));
 }
@@ -25054,14 +25589,15 @@ function resetProfFilters() {
     renderProfiles();
     showToast('↺ Filters reset');
 }
+function _prodCsv(p) { const s = prodStat(p); return s ? [s.kg, s.rq, s.bal === null ? '' : s.bal.toFixed(2)] : ['', '', '']; }
 async function exportProfilesCSV() {
     _refreshProfileStatsCache(); // this iterates every profile — same fix as elsewhere
-    const rows = [['Card Name','Party','Buyer','Project','PO Number','Program','Target KG','Delivered KG','Balance KG','Done %']];
+    const rows = [['Card Name','Party','Buyer','Project','PO Number','Program','Target KG','Delivered KG','Balance KG','Done %','Produced KG','Produced Rolls','Production Balance KG']];
     profiles.forEach(p => {
         const del = _getEffectiveDelFast(p);
         const bal = calcBal(p.qty, del);
         const pct = p.qty > 0 ? calcPct(p.qty, del).toFixed(1) : '—';
-        rows.push([p.cardName, p.party, p.buyerName||'', p.project||'', p.poNumber||'', p.program||'', p.qty||0, del.toFixed(2), fmtBalPlain(bal), pct]);
+        rows.push([p.cardName, p.party, p.buyerName||'', p.project||'', p.poNumber||'', p.program||'', p.qty||0, del.toFixed(2), fmtBalPlain(bal), pct, ..._prodCsv(p)]);
     });
     const csv = rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
     try {
@@ -25362,11 +25898,11 @@ function profBulkReopen() {
 async function profBulkExport() {
     const sel = _bbNeedSel(); if (!sel) return;
     _refreshProfileStatsCache();
-    const rows = [['Card Name', 'Party', 'Company', 'Buyer', 'Project', 'PO Number', 'Program', 'Machine', 'Fabric', 'Target KG', 'Delivered KG', 'Balance KG', 'Done %', 'Rolls', 'Status']];
+    const rows = [['Card Name', 'Party', 'Company', 'Buyer', 'Project', 'PO Number', 'Program', 'Machine', 'Fabric', 'Target KG', 'Delivered KG', 'Balance KG', 'Done %', 'Rolls', 'Status', 'Produced KG', 'Produced Rolls', 'Production Balance KG']];
     sel.forEach(p => {
         const del = _effDelFast(p), bal = calcBal(p.qty, del);
         rows.push([p.cardName, p.party, effCompany(p), p.buyerName || '', p.project || '', p.poNumber || '', p.program || '', p.dia || '', p.fabricType || '',
-            p.qty || 0, del.toFixed(2), bal.toFixed(2), p.qty > 0 ? calcPct(p.qty, del).toFixed(1) : '', _profStats(p).rolls, p.closed ? 'Closed' : (p.balSettled ? 'Settled' : 'Open')]);
+            p.qty || 0, del.toFixed(2), bal.toFixed(2), p.qty > 0 ? calcPct(p.qty, del).toFixed(1) : '', _profStats(p).rolls, p.closed ? 'Closed' : (p.balSettled ? 'Settled' : 'Open'), ..._prodCsv(p)]);
     });
     const csv = '\ufeff' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     try {
@@ -25658,15 +26194,15 @@ function _sgRender() {
         const old = row.querySelector('.recent-parties'), scroll = old ? old.scrollLeft : 0;
         wrap.style.display = list.length ? 'block' : 'none';
         row.innerHTML = !list.length ? '' : '<div class="recent-parties">' + list.map(e => {
-            let bal = 0;
-            try { const pk = _peekRows(e.name); bal = pk.rows.reduce((a, r) => a + r.bal, 0) + pk.over.reduce((a, r) => a + r.bal, 0); } catch (x) {}
+            let bal = 0, prod = null;
+            try { const pk = _peekRows(e.name); prod = prodAgg(pk.rows.concat(pk.over).map(r => r.p)); bal = pk.rows.reduce((a, r) => a + r.bal, 0) + pk.over.reduce((a, r) => a + r.bal, 0); } catch (x) {}
             const cap = _relTimeShort(e.last) + (Math.abs(bal) > 0.005 ? ' · <span class="rpc-b ' + (bal < 0 ? 'over">' + _fcrKg(-bal) + ' kg over' : 'left">' + _fcrKg(bal) + ' kg left') + '</span>' : '');
             let hue = 0; for (let k = 0; k < e.name.length; k++) hue = (hue * 31 + e.name.charCodeAt(k)) % 360;
             const ini = (e.name.replace(/[^A-Za-z0-9\u0980-\u09FF]/g, '').charAt(0) || '?').toUpperCase();
             return `<div class="recent-party-chip" data-n="${_escAttr(e.name)}" onclick="selectRecentParty(this.dataset.n)">`
                 + `<span class="recent-party-remove" onclick="event.stopPropagation();removeRecentParty(this.parentNode.dataset.n)">&times;</span>`
                 + `<span class="rpc-av" style="--h:${hue}">${_esc(ini)}</span>`
-                + `<span class="rpc-tx"><span class="rpc-n">${resolveGroupForParty(e.name) ? '\u{1F517} ' : ''}${_esc(e.name)}</span><span class="recent-party-cap">${cap}</span></span></div>`;
+                + `<span class="rpc-tx"><span class="rpc-n">${resolveGroupForParty(e.name) ? '\u{1F517} ' : ''}${_esc(e.name)}</span><span class="recent-party-cap">${cap}</span>${prod ? `<span class="prod-mini${prod.bal < -0.005 ? ' over' : ''}">Prod Bal ${prod.bal < -0.005 ? '−' : ''}${_fcrKg(Math.abs(prod.bal))} kg</span>` : ''}</span></div>`;
         }).join('') + '</div>';
         if (scroll) row.firstChild.scrollLeft = scroll;
     } catch (e) { console.warn('recent parties', e); wrap.style.display = 'none'; }
@@ -26718,6 +27254,7 @@ function _renderYrGroupCard(item, idx) {
                 </div>
                 <div style="text-align:right;font-size:9px;color:var(--muted);line-height:1.6;">
                     <div>Fab Bal: <b>${(st.totalTarget-st.totalDelivered).toFixed(1)} kg</b></div>
+                    ${prodAggMini(st.cards)}
                     <div style="color:${yarnBal<0?'#dc2626':'#7e22ce'};">Yarn Bal: <b>${yarnBal>=0?'+':''}${yarnBal.toFixed(1)} kg</b></div>
                 </div>
             </div>
@@ -26769,7 +27306,7 @@ function _renderYrIndividualCard(item, idx) {
         cardsHtml += `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:10px;font-family:Arial,sans-serif;">
             <b style="color:var(--ink);min-width:0;word-break:break-all;">${_esc(c.cardName)}</b>
             <span style="color:var(--muted);white-space:nowrap;">T ${cardTarget.toFixed(1)} · D ${cardDel.toFixed(1)} · <b style="color:${cardBal>0?'#c2410c':'#166534'};">B ${cardBal.toFixed(1)}</b></span>
-        </div>`;
+        </div>${prodMiniHtml(c)}`;
     });
     // In Per Yarn mode the input labels already name every lot, so don't list them twice
     const lotsHtml = modePeryarn && yarnKeys.length ? '' : (lots.size
@@ -26821,6 +27358,7 @@ function _renderYrIndividualCard(item, idx) {
                 <div style="font-size:7px;color:#7e22ce;">kg net</div>
             </div>
         </div>
+        ${prodAggHtml(st.cards) ? `<div style="margin:-6px 0 10px;">${prodAggHtml(st.cards)}</div>` : ''}
         ${st.cards.length ? `<details ${item.showCards?'open':''} ontoggle="if(_yrSelPrograms[${idx}])_yrSelPrograms[${idx}].showCards=this.open">
             <summary style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;cursor:pointer;padding:2px 0;">Yarn Lots · ${st.cards.length} card${st.cards.length!==1?'s':''}</summary>
             <div style="margin:4px 0;">${cardsHtml}</div>
@@ -28219,6 +28757,7 @@ function renderYarnSummarySection() {
                     <div style="font-size:9px;font-weight:700;color:rgba(255,255,255,.65);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Net Yarn Balance</div>
                     <div style="font-size:32px;font-weight:900;color:${gBalClr};line-height:1;font-family:Arial,sans-serif;">${gBal>=0?'+':''}${gBal.toFixed(1)}<span style="font-size:15px;font-weight:600;margin-left:4px;">kg</span></div>
                     <div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:5px;">${allRows.length} program${allRows.length!==1?'s':''} &nbsp;·&nbsp; ${gPct.toFixed(0)}% used &nbsp;·&nbsp; ${gFab>=0?'+':''}${gFab.toFixed(1)} kg fab remaining</div>
+                    ${(t => t ? `<div style="font-size:10px;font-weight:700;color:#99f6e4;margin-top:3px;">🏭 ${t}</div>` : '')(prodAggTxt(allRows.flatMap(r => (r.st && r.st.cards) || [])))}
                 </div>
                 <div style="display:flex;flex-direction:column;gap:5px;padding-top:3px;align-items:flex-end;">
                     ${nDef>0?`<div style="font-size:9px;font-weight:800;background:rgba(239,68,68,.2);color:#fca5a5;border:1px solid rgba(239,68,68,.4);border-radius:20px;padding:3px 10px;">🔴 ${nDef} Deficit</div>`:''}
@@ -28392,6 +28931,7 @@ function _ysRenderPrograms() {
                                 <div style="font-size:11px;font-weight:900;color:${fabBal2>0?'#c2410c':'#166534'};font-family:Arial,sans-serif;">${fabBal2>=0?'+':''}${fabBal2.toFixed(1)} kg</div>
                             </div>
                         </div>
+                        ${prodAggMini(st.cards)}
                         <div style="margin-top:5px;font-size:8px;color:var(--muted);">${st.cards.length} card${st.cards.length!==1?'s':''}</div>
                     </div>
                 </div>`;
@@ -28461,6 +29001,7 @@ function _ysRenderPrograms() {
                 <div style="margin-top:7px;padding:5px 7px;background:${fabBal>0?'#fffbeb':'#f0fdf4'};border-radius:7px;border:1px solid ${fabBal>0?'#fde68a':'#bbf7d0'};">
                     <div style="font-size:8px;font-weight:700;color:var(--muted);margin-bottom:1px;">🧶 Fab remaining</div>
                     <div style="font-size:12px;font-weight:900;color:${fabBal>0?'#c2410c':'#15803d'};font-family:Arial,sans-serif;">${fabBal>=0?'+':''}${fabBal.toFixed(1)} kg</div>
+                    ${prodAggMini(st.cards)}
                 </div>
             </div>`;
         });
@@ -28509,6 +29050,7 @@ function _ysRenderPrograms() {
                         </div>
                     </div>
                     <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden;"><div style="height:100%;width:${cPct.toFixed(1)}%;background:#3b82f6;border-radius:2px;"></div></div>
+                    ${prodMiniHtml(c)}
                     ${lotHtml}
                 </div>`;
             });
@@ -28562,6 +29104,7 @@ function _ysRenderPrograms() {
                             <div style="font-size:12px;font-weight:800;color:var(--ink);font-family:Arial,sans-serif;">${(st.totalTarget||0).toFixed(1)} kg</div>
                         </div>
                     </div>
+                    ${prodAggHtml(st.cards)}
                 </div>
                 ${cardHtml?`<div style="border-top:1px solid ${sc.border};padding:8px 12px 10px;">
                     <div style="font-size:9px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px;">📋 Card Breakdown <span style="font-size:8px;font-weight:600;text-transform:none;">(T=Target · D=Del · B=Bal)</span></div>
@@ -29369,6 +29912,7 @@ function _renderAnalyticsImpl() {
                 <div class="sx-rm">
                     <div class="sx-rt"><b>${_esc(p.cardName)}</b><em>${_esc(p.party.length > 14 ? p.party.slice(0, 13) + '…' : p.party)}</em></div>
                     <div class="sx-rs">${p.del.toFixed(1)} / ${p.qty.toFixed(1)} kg · <span style="color:${urgency};font-weight:700;">${p.pct.toFixed(0)}% done</span></div>
+                    ${prodMiniHtml(p)}
                 </div>
                 <div class="sx-left"><b style="color:${urgency}">${sxN(p.bal)}</b><span>kg left</span></div>
             </div>`;
@@ -29393,7 +29937,8 @@ function _renderAnalyticsImpl() {
             if (p.closed || !(p.qty > 0)) return;
             const key = (p.party || '').trim() || '—';
             const del = _effDelFast(p);
-            const e = partyBal[key] || (partyBal[key] = { rem:0, target:0, del:0, cards:0 });
+            const e = partyBal[key] || (partyBal[key] = { rem:0, target:0, del:0, cards:0, list:[] });
+            e.list.push(p);
             e.rem    += Math.max(0, p.qty - del);
             e.target += p.qty;
             e.del    += del;
@@ -29418,6 +29963,7 @@ function _renderAnalyticsImpl() {
                 <div class="party-rank-info">
                     <div class="party-rank-name">${_esc(party)}</div>
                     <div class="party-rank-sub">${v.cards} open card${v.cards > 1 ? 's' : ''} · ${v.del.toFixed(1)} / ${v.target.toFixed(1)} kg · ${pct.toFixed(0)}% done</div>
+                    ${prodAggMini(v.list)}
                     <div class="party-rank-bar-bg">
                         <div class="party-rank-bar-fill sx-gx" style="width:${(v.rem / maxRem * 100).toFixed(1)}%;--i:${i}"></div>
                     </div>
