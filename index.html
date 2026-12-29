@@ -1381,11 +1381,14 @@ html[data-theme="dark"] #entry-screen #sessionBalanceWidget.sb2{--pm-run:#2dd4bf
 #home-screen{--fc-a:#1e3a8a;--fc-b:#0d9488;--fc-g1:#1e3a8a;--fc-g2:#3b63e0}
 html[data-theme="dark"] #home-screen{--fc-a:#93c5fd;--fc-b:#5eead4;--fc-g1:#2f56d6;--fc-g2:#4f7cff}
 #home-screen .fc-hero{margin-top:26px;padding:10px 20px 14px;display:flex;flex-direction:column;align-items:center}
-.fc-mark{width:44px;height:44px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--fc-g1),var(--fc-b));box-shadow:0 12px 22px -10px var(--fc-g1),inset 0 1px 0 rgba(255,255,255,.35);animation:fcFloat 4s ease-in-out infinite}
-.fc-markic{width:24px;height:24px}
-.fc-markic .l2{animation:fcLayer 2.6s ease-in-out infinite}.fc-markic .l3{animation:fcLayer 2.6s ease-in-out .2s infinite}
-@keyframes fcFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-5px) rotate(2deg)}}
-@keyframes fcLayer{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6px)}}
+#home-screen .fc-hero{position:relative;margin-top:12px;padding:0 0 2px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:pan-y}
+.fc-yarnfx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.fc-hero .fc-title,.fc-hero .fc-sub{position:relative}
+.fc-gap-ball{height:96px;width:100%;touch-action:none}
+.fc-gap-knit{height:82px;width:100%;touch-action:pan-y}
+/* party section sits a little lower */
+#home-screen .fc-card{margin-top:clamp(6px,2.6vh,24px)}
+@media (max-height:700px){.fc-gap-ball{height:76px}.fc-gap-knit{height:70px}}
 #home-screen .fc-title{margin:10px 0 2px;font-size:34px;font-weight:800;letter-spacing:-1.4px;line-height:1.1;display:flex;justify-content:center;white-space:pre}
 .fc-title .fc-w{display:inline-flex}
 .fc-title .fc-w span{display:inline-block;color:transparent;-webkit-background-clip:text;background-clip:text;
@@ -1444,7 +1447,7 @@ html[data-theme="dark"] #home-screen{--fc-a:#93c5fd;--fc-b:#5eead4;--fc-g1:#2f56
 .fc-go-t{flex:1;text-align:center}
 .fc-goarr{flex:0 0 auto;width:18px;height:18px;opacity:.85;transition:transform .25s cubic-bezier(.2,.9,.25,1)}
 #home-screen .fc-go:active .fc-goarr{transform:translateX(5px)}
-@media (prefers-reduced-motion:reduce){.fc-mark,.fc-markic .l2,.fc-markic .l3,.fc-title .fc-w span,#home-screen .fc-card::before,#home-screen .fc-go::after,#home-screen .recent-party-chip,.fc-sub{animation:none!important}.fc-title .fc-w span{background-position:50% 0}}
+@media (prefers-reduced-motion:reduce){.fc-title .fc-w span,#home-screen .fc-card::before,#home-screen .fc-go::after,#home-screen .recent-party-chip,.fc-sub{animation:none!important}.fc-title .fc-w span{background-position:50% 0}}
 
 /* Progress bar */
 .progress-card {
@@ -2885,8 +2888,6 @@ input[type="number"], input[type="text"].mono,
 .yr-group-label    { width:100%; padding:9px 12px; border:1.5px solid #c4b5fd; border-radius:9px; font-size:12px; background:#faf5ff; color:#5b21b6; box-sizing:border-box; margin-bottom:10px; font-weight:600; }
 .yr-group-prog-row { border:1px solid #ede9fe; border-radius:10px; padding:10px 12px; margin-bottom:6px; background:#faf5ff; }
 .yr-group-alloc    { width:100%; font-size:15px; font-weight:700; padding:9px 12px; border-radius:9px; border:1.5px solid #7c3aed; background:var(--white); color:var(--ink); box-sizing:border-box; margin-top:6px; }
-.yr-qty-btn         { cursor:pointer; text-align:left; font-family:inherit; }
-.yr-qty-btn .yr-qty-placeholder { color:var(--muted); font-weight:500; }
 .bulk-item-match { font-size: 11px; color: #0369a1; font-weight: 600; margin-bottom: 3px; }
 .bulk-item-fields { font-size: 10px; color: var(--muted); line-height: 1.5; }
 .bulk-item-fname { font-size: 9px; color: #94a3b8; margin-top: 2px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
@@ -3095,6 +3096,11 @@ html[data-theme="dark"] .y-party.none{color:var(--muted);background:var(--surfac
 .chx-card{position:relative;background:var(--white);border:1.5px solid var(--border);border-left:4px solid var(--co);border-radius:14px;padding:12px 14px 12px 13px;margin-bottom:9px;content-visibility:auto;contain-intrinsic-size:auto 170px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:border-color .12s,background .12s,transform .12s;}
 .chx-card:active{transform:scale(.995);}
 .chx-card.sel{border-color:var(--blue);background:rgba(37,99,235,.07);}
+.chx-card.yarn{background:linear-gradient(rgba(219,39,119,.07),rgba(219,39,119,.07)),var(--white);border-color:rgba(219,39,119,.4);border-left-color:var(--co);}
+.chx-card.yarn.sel{border-color:var(--blue);}
+.chx-card.yarn .chx-no{color:var(--co);}
+.chx-card.yarn .chx-pri{background:var(--co);border-color:var(--co);color:#fff;}
+.chx-card.yarn .chx-pri,.chx-card.yarn .chx-view{white-space:nowrap;padding-left:6px;padding-right:6px;}
 .chx-top{display:flex;align-items:center;gap:8px;margin-bottom:5px;}
 .chx-no{font:800 13px 'Inter',Arial,sans-serif;color:var(--blue);letter-spacing:-.1px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .chx-co{margin-left:auto;flex-shrink:0;font:800 9px 'Inter',sans-serif;color:#fff;background:var(--co);padding:3px 8px;border-radius:999px;letter-spacing:.3px;}
@@ -3751,9 +3757,11 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
     <!-- ══ HOME ═══════════════════════════════════════════ -->
     <div id="home-screen" class="screen active">
         <div class="home-hero fc-hero">
-            <div class="fc-mark" aria-hidden="true"><svg class="fc-markic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path class="l2" d="M3 12.5l9 5 9-5"/><path class="l3" d="M3 17l9 5 9-5"/></svg></div>
+            <canvas class="fc-yarnfx" aria-hidden="true"></canvas>
+            <div class="fc-gap-ball"></div>
             <h1 class="fc-title" aria-label="Fabric Count"><span class="fc-w"><span style="--i:0">F</span><span style="--i:1">a</span><span style="--i:2">b</span><span style="--i:3">r</span><span style="--i:4">i</span><span style="--i:5">c</span></span><span class="fc-sp"> </span><span class="fc-w"><span style="--i:7">C</span><span style="--i:8">o</span><span style="--i:9">u</span><span style="--i:10">n</span><span style="--i:11">t</span></span></h1>
             <p class="fc-sub"><span>Delivery Management System</span></p>
+            <div class="fc-gap-knit"></div>
         </div>
         <div id="recentPartiesWrap" style="display:none;margin-bottom:4px;">
             <div class="label fc-sec">Recent Parties</div>
@@ -4612,6 +4620,14 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
 
     <!-- ══ YARN ENTRY SCREEN ══════════════════════════════ -->
     <div id="yarn-entry-screen" class="screen">
+        <style>
+            #yrLockBar, #yrUnlockBtn { display:none; }
+            #yarn-entry-screen.yr-locked #yrLockBar { display:block; }
+            #yarn-entry-screen.yr-locked #yrUnlockBtn { display:block; }
+            #yarn-entry-screen.yr-locked #yrSaveBtn,
+            #yarn-entry-screen.yr-locked #yrAddProgWrap,
+            #yarn-entry-screen.yr-locked .yr-edit-only { display:none !important; }
+        </style>
 
         <!-- Header -->
         <div style="display:flex;align-items:center;gap:10px;margin-top:24px;margin-bottom:12px;">
@@ -4637,8 +4653,10 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
                 style="flex:1;padding:9px 6px;border-radius:9px;border:none;font-size:12px;font-weight:700;cursor:pointer;transition:all .15s;background:transparent;color:var(--muted);">📤 Return Yarn</button>
         </div>
 
+        <div id="yrLockBar" style="margin-bottom:12px;padding:9px 12px;border-radius:10px;border:1.5px solid #c4b5fd;background:#faf5ff;color:#6d28d9;font-size:12px;font-weight:700;">🔒 Read-only — unlock at the bottom to edit</div>
+
         <!-- Program search -->
-        <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;">
+        <div id="yrAddProgWrap" style="background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;">
             <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Add Program</div>
             <div style="position:relative;">
                 <input type="text" id="yrProgSearch"
@@ -4669,58 +4687,14 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
                 style="width:100%;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;font-size:13px;background:var(--white);color:var(--ink);box-sizing:border-box;">
         </div>
 
+        <button type="button" class="btn btn-ghost yr-edit-only" id="yrDetailsBtn" onclick="editYarnDetails(_yrEditSessionId)"
+            style="display:none;width:100%;margin-bottom:8px;">👤 Buyer &amp; received challan no</button>
+
         <!-- Save -->
         <button class="btn btn-primary" id="yrSaveBtn" onclick="saveYarnReceipt()"
             style="width:100%;padding:14px;font-size:14px;margin-top:4px;">✓ Save Yarn Receipt</button>
-    </div>
-
-    <!-- ══ MODAL: Yarn Numpad (tap-to-enter qty, mirrors Fabric's numpad) ═ -->
-    <div id="yrNumpadModal" class="modal-overlay">
-        <div class="modal-content" style="padding:18px;">
-            <div class="numpad-header">
-                <div class="numpad-title">Yarn Qty Entry</div>
-                <div class="numpad-card-label" id="yrNumpadCardLabel">—</div>
-            </div>
-            <div class="numpad-display" id="yrNumpadDisplay">0</div>
-            <div class="numpad-quick">
-                <button class="numpad-quick-btn" onclick="_yrNumpadQuick(0.5)">+0.5</button>
-                <button class="numpad-quick-btn" onclick="_yrNumpadQuick(1)">+1.0</button>
-                <button class="numpad-quick-btn" onclick="_yrNumpadQuick(2)">+2.0</button>
-                <button class="numpad-quick-btn" onclick="_yrNumpadQuick(5)">+5.0</button>
-            </div>
-            <div class="numpad-grid">
-                <button class="numpad-key" onclick="_yrNumpadKey('1')">1</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('2')">2</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('3')">3</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('4')">4</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('5')">5</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('6')">6</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('7')">7</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('8')">8</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('9')">9</button>
-                <button class="numpad-key numpad-clear" onclick="_yrNumpadKey('C')">CLR</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('0')">0</button>
-                <button class="numpad-key" onclick="_yrNumpadKey('.')">.</button>
-                <button class="numpad-key backspace" style="grid-column:span 3;" onclick="_yrNumpadKey('⌫')">⌫ Delete</button>
-            </div>
-            <button class="numpad-add-btn" onclick="_yrNumpadConfirm()">✓ Set Amount</button>
-            <!-- Running total preview -->
-            <div id="yrNumpadRunningPreview" style="margin-top:10px;padding:8px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;">
-                <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;text-align:center;">Running Total After Setting</div>
-                <div style="display:flex;justify-content:space-around;gap:8px;">
-                    <div style="text-align:center;">
-                        <div style="font-size:9px;font-weight:600;color:var(--muted);margin-bottom:2px;">This Entry</div>
-                        <div id="yrNumpadRtSlot" style="font-size:16px;font-weight:800;color:var(--blue);font-family:Arial,sans-serif;">0.00 kg</div>
-                    </div>
-                    <div style="width:1px;background:var(--border);"></div>
-                    <div style="text-align:center;">
-                        <div style="font-size:9px;font-weight:600;color:var(--muted);margin-bottom:2px;">Session Total</div>
-                        <div id="yrNumpadRtSess" style="font-size:16px;font-weight:800;color:var(--ink);font-family:Arial,sans-serif;">0.00 kg</div>
-                    </div>
-                </div>
-            </div>
-            <button class="btn btn-ghost" style="width:100%; margin-top:8px; padding:10px;" onclick="_yrNumpadCancel()">Cancel</button>
-        </div>
+        <button class="btn btn-primary" id="yrUnlockBtn" onclick="yrUnlockSession()"
+            style="width:100%;padding:14px;font-size:14px;margin-top:4px;">🔒 Unlock to Edit</button>
     </div>
 
     <!-- ══ MODAL: Yarn Edit ═══════════════════════════════ -->
@@ -4765,6 +4739,9 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
                 <input type="text" id="yarnEditChallanNo" placeholder="e.g. 20-0077917" style="margin:0;width:100%;box-sizing:border-box;">
             </div>
 
+            <button type="button" id="yeDetailsBtn" class="btn btn-ghost" style="width:100%;margin-bottom:12px;"
+                onclick="editYarnDetails(document.getElementById('yarnEditId').value)">👤 Buyer &amp; received challan no</button>
+
             <!-- Remark -->
             <div style="margin-bottom:12px;">
                 <div class="prof-modal-label">Remark / Note</div>
@@ -4800,6 +4777,21 @@ html[data-theme="dark"] .no-erp-badge{color:#fbbf24;background:rgba(245,158,11,.
             <div class="modal-footer" style="gap:8px;">
                 <button class="btn btn-primary" onclick="saveYarnSessionEdit()">✓ Save Changes</button>
                 <button class="btn btn-ghost" onclick="closeYarnEditModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══ MODAL: Edit Yarn (password required) ══════════════════════ -->
+    <div id="yarnEditPwModal" class="modal-overlay" style="z-index:9300;">
+        <div class="modal-content" style="max-width:380px;">
+            <div class="modal-title" style="margin-bottom:8px;">🔒 Edit Yarn Entry</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Enter the password to edit this session.</div>
+            <input type="password" id="yarnEditPwInput" placeholder="Password" inputmode="numeric" maxlength="10"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();confirmYarnEditPassword();}">
+            <div id="yarnEditPwError" style="display:none;font-size:11.5px;font-weight:700;color:#dc2626;margin-top:-4px;margin-bottom:8px;">⚠ Incorrect password.</div>
+            <div class="modal-footer">
+                <button class="btn" style="flex:1;" onclick="closeYarnEditPassword()">Cancel</button>
+                <button class="btn btn-primary" style="flex:1;" onclick="confirmYarnEditPassword()">Unlock</button>
             </div>
         </div>
     </div>
@@ -6617,7 +6609,24 @@ function _syncMachines() {
 // pending flag protects local changes from being overwritten by a stale
 // server snapshot if connection drops between write and confirm.
 let _yarnPushInFlight = false, _yarnPushQueued = false;
+// Firebase keys can't contain . # $ / [ ] — yarn and program names often do
+function _ycKeyEnc(t) {
+    return '~' + String(t).trim().replace(/[.#$\/\[\]~\x00-\x1F\x7F]/g, c => '~' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+}
+// Re-key CH No maps saved by the older screen under raw yarn names (they blocked the whole yarn sync)
+function _yrCleanKeys() {
+    (yarnSessions || []).forEach(y => ((y && y.challans) || []).forEach(r => {
+        if (!r || !r.chNos) return;
+        Object.keys(r.chNos).forEach(k => {
+            if (k.charAt(0) === '~') return;
+            r.chNos[_ycKeyEnc(k)] = r.chNos[k];
+            delete r.chNos[k];
+        });
+    }));
+}
+
 function _syncYarnSessions() {
+    _yrCleanKeys();
     localStorage.setItem(LOCAL_YARN_SESS_KEY, JSON.stringify(yarnSessions));
     _yarnPending = true;
     localStorage.setItem(PEND_YARN_KEY, '1');
@@ -6683,6 +6692,7 @@ let partyGroups  = _safeParseArr(LOCAL_GROUP_KEY);
 let programGroups = _safeParseArr(LOCAL_PROGGROUP_KEY);
 let yarnLedger   = _safeParseArr(LOCAL_YARN_KEY);
 let yarnSessions = _safeParseArr(LOCAL_YARN_SESS_KEY);
+_yrCleanKeys();
 
 // ── PDF field label blocklist ────────────────────────
 // Strings that are known PDF column/field headers.  If one of these
@@ -21742,6 +21752,7 @@ let _chxCo = 'all', _chxSort = 'new', _chxCache = null, _chxDirty = true, _chxLa
 const _chxTimeFmt = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
 const _chxDayFmt  = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
 const _chxColors  = { 'KCL': '#2563eb', 'KCS-1': '#059669', 'KCS-2': '#d97706', 'KCS-BOTH': '#7c3aed' };
+const _chxYarnColor = '#db2777';   // yarn challans — not used by any company
 const _chxKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
 // Cheap fingerprint of everything the list shows — the heavy rebuild only runs when this changes (or the tab is re-opened)
@@ -21896,8 +21907,9 @@ function renderChallanHistory() {
     const hiddenN = matched.length - inRange.length;
 
     const cnt = {}; inRange.forEach(ch => { cnt[ch.company] = (cnt[ch.company] || 0) + 1; });
-    if (_chxCo !== 'all' && !cnt[_chxCo]) _chxCo = 'all';
-    let filtered = _chxCo === 'all' ? inRange : inRange.filter(ch => ch.company === _chxCo);
+    const yarnN = inRange.filter(ch => ch.isYarn).length;
+    if (_chxCo !== 'all' && _chxCo !== 'yarn' && !cnt[_chxCo]) _chxCo = 'all';
+    let filtered = _chxCo === 'all' ? inRange : inRange.filter(ch => _chxCo === 'yarn' ? ch.isYarn : ch.company === _chxCo);
     if (_chxSort === 'old') filtered = filtered.slice().reverse();
     else if (_chxSort === 'party') filtered = filtered.slice().sort((a, b) => String(a.party || '').localeCompare(String(b.party || ''), undefined, { sensitivity: 'base' }) || b._ts - a._ts);
     // SEARCH: the challan number is the priority — exact no. first, then starts-with, ends-with, contains; party / PO / project matches come after
@@ -21936,6 +21948,7 @@ function renderChallanHistory() {
         const cos = Object.keys(cnt).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
         chips.innerHTML = `<button type="button" class="chx-chip${_chxCo === 'all' ? ' on' : ''}" onclick="chxSetCo('${_chxCo === 'all' ? 'all' : _chxCo}')" ${_chxCo === 'all' ? 'style="pointer-events:none"' : ''}>All <i>${inRange.length}</i></button>`
             + cos.map(c => `<button type="button" class="chx-chip${_chxCo === c ? ' on' : ''}" style="--co:${_chxColors[c] || '#64748b'}" onclick="chxSetCo('${_escAttr(c)}')"><span class="chx-dot"></span>${_esc(c)} <i>${cnt[c]}</i></button>`).join('')
+            + `<button type="button" class="chx-chip${_chxCo === 'yarn' ? ' on' : ''}" style="--co:${_chxYarnColor}" onclick="chxSetCo('yarn')">🧶 Yarn <i>${yarnN}</i></button>`
             + `<button type="button" class="chx-chip chx-sort" onclick="chxCycleSort()">${_chxSort === 'new' ? '↓ Newest' : _chxSort === 'old' ? '↑ Oldest' : 'A→Z Party'}</button>`;
     }
 
@@ -21973,12 +21986,12 @@ function _chxRow(ch) {
     const title = ch.project || (ch.grpMode === 'gomez' ? 'No Program' : 'No Project');
     const sub = (ch.grpMode === 'gomez' && pj.length) ? ` <small>Proj: ${_esc(pj.join(' · '))}</small>` : '';
     const links = ch._links && ch._links.length ? `<div class="chx-link">🔗 Same challan in session ${_esc(ch._links.join(', '))} · reprint combines them</div>` : '';
-    return `<div class="chx-card${isSel ? ' sel' : ''}" data-uid="${_escAttr(ch._uid)}" style="--co:${col}">
+    return `<div class="chx-card${ch.isYarn ? ' yarn' : ''}${isSel ? ' sel' : ''}" data-uid="${_escAttr(ch._uid)}" style="--co:${ch.isYarn ? _chxYarnColor : col}">
         <div class="chx-top">
             <span class="chx-tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
             <div class="chx-no">${_esc(ch.no)}</div>
-            ${ch.isNoBill ? '<span class="chx-nb">⚠ NO BILL</span>' : ''}${ch.isYarn ? '<span class="chx-nb" style="color:#b91c1c;background:#fef2f2;border-color:#fecaca;">🧶 RETURN YARN</span>' : ''}
-            <span class="chx-co">${_esc(ch.company)}</span>
+            ${ch.isNoBill ? '<span class="chx-nb">⚠ NO BILL</span>' : ''}${ch.isYarn ? '<span class="chx-nb" style="color:#db2777;background:rgba(219,39,119,.1);border-color:rgba(219,39,119,.35);">🧶 RETURN YARN</span>' : ''}
+            <span class="chx-co" style="background:${col}">${_esc(ch.company)}</span>
         </div>
         <div class="chx-party">${_esc(ch.party || '—')}</div>
         <div class="chx-proj">${_esc(title)}${sub}</div>
@@ -21997,7 +22010,7 @@ function _chxRow(ch) {
         <div class="chx-acts">
             <button class="chx-btn chx-pri" data-sess-id="${_escAttr(ch.sessId)}" data-chal-key="${_escAttr(ch.key)}" onclick="event.stopPropagation();reprintChallan(this.dataset.sessId, this.dataset.chalKey)">🖨️ Reprint</button>
             <button class="chx-btn chx-view" data-sess-id="${_escAttr(ch.sessId)}" data-chal-key="${_escAttr(ch.key)}" onclick="event.stopPropagation();reprintChallan(this.dataset.sessId, this.dataset.chalKey, 'view')">👁 View</button>
-            ${ch.isYarn ? `<button class="chx-btn chx-ico" data-sess-id="${_escAttr(ch.sessId)}" data-chal-key="${_escAttr(ch.key)}" aria-label="Edit CH No" title="Edit CH No" onclick="event.stopPropagation();editYarnChallanChNos(this.dataset.sessId, this.dataset.chalKey)">✏️</button>` : ''}
+            ${ch.isYarn ? `<button class="chx-btn chx-ico" data-sess-id="${_escAttr(ch.sessId)}" data-chal-key="${_escAttr(ch.key)}" aria-label="Edit buyer and received challan no" title="Edit buyer and received challan no" onclick="event.stopPropagation();editYarnChallanChNos(this.dataset.sessId, this.dataset.chalKey)">✏️</button>` : ''}
             <button class="chx-btn chx-ico" data-copy="${_escAttr(ch.no)}" aria-label="Copy challan number">📋</button>
             <button class="chx-btn chx-ico chx-del" data-sess-id="${_escAttr(ch.sessId)}" data-chal-key="${_escAttr(ch.key)}" data-chal-no="${_escAttr(ch.no)}" aria-label="Delete challan" onclick="event.stopPropagation();requestDeleteChallan(this.dataset.sessId, this.dataset.chalKey, this.dataset.chalNo)">🗑️</button>
         </div>
@@ -22269,6 +22282,11 @@ function _ycSavedBuyer(ys, prog) {
     }
     return '';
 }
+// Buyer of one program: typed by hand → the program's cards → typed earlier on a challan
+function _ycBuyerOf(ys, it) {
+    const prog = it.info.program;
+    return (ys.buyers && ys.buyers[_ycKeyEnc(prog)]) || it.info.buyers.join(' / ') || _ycSavedBuyer(ys, prog);
+}
 function _ycItems(ys, names) {
     const want = names ? new Set(names.map(n => String(n).trim())) : null;
     return _sessPrograms(ys).filter(p => String(p.program || '').trim() && (!want || want.has(String(p.program).trim())))
@@ -22345,7 +22363,7 @@ function _ycChoose(items) {
 }
 async function openYarnChallanSheet(id) {
     if (_ycBusy) return;
-    const ys = (yarnSessions || []).find(x => String(x.id) === String(id));
+    let ys = (yarnSessions || []).find(x => String(x.id) === String(id));
     if (!ys) { showToast('⚠ Yarn session not found'); return; }
     if (ys.type !== 'return') { showToast('⚠ Challan is made for return yarn only'); return; }
     const all = _ycBuildGroups(ys, 'all')[0];
@@ -22359,19 +22377,15 @@ async function openYarnChallanSheet(id) {
             const per = _ycBuildGroups(ys, 'prog');
             groups = pick === 'all' ? [all] : pick === 'each' ? per : [per[pick]];
         }
-        // Buyer is optional: taken from the program's cards (or the saved challan); if a program has none, ask once, blank / Cancel = leave it
-        const asked = {};
+        // Buyer and received challan no are optional: if either is missing, ask for all of them in one pop-up
+        const wanted = [...new Map(groups.flatMap(g => g.items).map(it => [it.info.program, it])).values()];
+        const answer = await _ycDetailsSheet(ys, wanted, { missingOnly: true });
+        if (answer === null) return;
+        ys = (yarnSessions || []).find(x => String(x.id) === String(id));
+        if (!ys) { showToast('⚠ Yarn session not found'); return; }
         for (const g of groups) {
             const ex = (ys.challans || []).find(r => r.key === g.key);
-            g.progBuyers = g.items.map(it => {
-                const prog = it.info.program;
-                let b = it.info.buyers.join(' / ') || _ycSavedBuyer(ys, prog);
-                if (!b) {
-                    if (!(prog in asked)) asked[prog] = String(window.prompt('No buyer for ' + _ycProgNo(prog) + '.\nType a buyer name to add it, or leave empty to skip:', '') || '').trim();
-                    b = asked[prog];
-                }
-                return { prog, buyer: b };
-            });
+            g.progBuyers = g.items.map(it => ({ prog: it.info.program, buyer: _ycBuyerOf(ys, it) }));
             g.buyer = [...new Set(g.progBuyers.map(x => x.buyer).filter(Boolean))].join(' / ') || (ex && !ex.progBuyers && ex.buyer) || '';
             g.remark = ''; g.lots = _ycLotsFor(g.items, null);
         }
@@ -22501,48 +22515,117 @@ function _ycChNos(prog, label, selfId) {
     });
     return [...new Set(exact.length ? exact : loose.length ? loose : any)].join(' / ');
 }
-const _ycLotKey = l => String(l.prog || '').trim() + '||' + String(l.label || '').trim();
+const _ycLotKey = l => _ycKeyEnc(String(l.prog || '').trim() + '||' + String(l.label || '').trim());
 function _ycLotChNo(g, ys, l) {
-    const sv = g && g.chNos ? g.chNos[_ycLotKey(l)] : undefined;
+    const k = _ycLotKey(l);
+    const sv = ys.chNos && ys.chNos[k] !== undefined ? ys.chNos[k] : (g && g.chNos ? g.chNos[k] : undefined);
     return sv !== undefined ? String(sv) : _ycChNos(String(l.prog || '').trim(), l.label, ys.id);
 }
-// ✏️ in History → Challans: change the CH No of any lot after the challan was made
-function editYarnChallanChNos(sessId, key) {
+// The buyer / received-challan sheet. missingOnly = shown while making a challan, only for blank fields.
+// Resolves 'saved' | 'skip' | 'reset', or null when cancelled.
+function _ycDetailsSheet(ys, items, opts) {
+    opts = opts || {};
+    const g = { chNos: Object.assign({}, ...(ys.challans || []).map(r => r.chNos || {})) };
+    const bd = 'var(--border,#e2e8f0)', mu = 'var(--muted,#64748b)';
+    const inp = 'width:100%;box-sizing:border-box;margin:5px 0 0;padding:10px 12px;border:1.5px solid ' + bd + ';border-radius:10px;font-size:16px;font-weight:700;background:var(--white,#fff);color:var(--ink,#0f172a);';
+    const buyerFields = [], lotFields = [];
+    let body = '';
+    items.forEach(it => {
+        const prog = it.info.program, buyer = _ycBuyerOf(ys, it);
+        let part = '';
+        if (!opts.missingOnly || !buyer) {
+            part += '<div style="margin-top:8px;font-size:11px;font-weight:700;color:' + mu + ';">Buyer</div>'
+                + '<input data-buyer="' + buyerFields.length + '" value="' + _escAttr(buyer) + '" placeholder="Buyer name" style="' + inp + '">';
+            buyerFields.push({ prog, card: it.info.buyers.join(' / ') });
+        }
+        _ycDefaultLots(it).forEach(l => {
+            const key = _ycLotKey(l), auto = _ycChNos(prog, l.label, ys.id), now = _ycLotChNo(g, ys, l);
+            const decided = (ys.chNos && ys.chNos[key] !== undefined) || g.chNos[key] !== undefined;
+            if (opts.missingOnly && (decided || auto)) return;
+            const pt = _ycYarnParts(l.label);
+            part += '<div style="margin-top:10px;font-size:11px;font-weight:700;color:' + mu + ';">Received challan no · ' + _esc(pt.desc) + (pt.lot ? ' · Lot ' + _esc(pt.lot) : '') + '</div>'
+                + '<input data-lot="' + lotFields.length + '" value="' + _escAttr(now) + '" placeholder="Received challan no" style="' + inp + '">';
+            lotFields.push({ key, auto });
+        });
+        if (part) body += '<div style="padding:10px 0;border-bottom:1px solid ' + bd + ';"><div style="font-size:13px;font-weight:800;">' + _esc(_ycProgNo(prog)) + '</div>' + part + '</div>';
+    });
+    if (!body) return Promise.resolve('skip');
+    const btn = 'flex:1;padding:12px 6px;border-radius:12px;font-size:13px;font-weight:800;cursor:pointer;border:1.5px solid ' + bd + ';background:var(--white,#fff);color:var(--ink,#0f172a);';
+    return new Promise(resolve => {
+        const ov = document.createElement('div');
+        ov.id = 'ycDetailsSheet';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;';
+        ov.innerHTML = '<div style="width:100%;max-width:520px;max-height:88vh;overflow:auto;background:var(--white,#fff);color:var(--ink,#0f172a);border-radius:18px 18px 0 0;padding:16px 16px 20px;">'
+            + '<div style="font-size:15px;font-weight:800;">' + _esc(opts.title || 'Add missing challan details') + '</div>'
+            + '<div style="font-size:11px;color:' + mu + ';margin-top:2px;">' + (opts.missingOnly ? 'Both are optional. You can add or change them later with ✏️.' : 'Change anything; leave blank to print nothing.') + '</div>'
+            + body
+            + '<div style="display:flex;gap:8px;margin-top:14px;"><button data-a="x" style="' + btn + '">Cancel</button>'
+            + (opts.missingOnly ? '<button data-a="skip" style="' + btn + '">Skip</button>' : '<button data-a="reset" style="' + btn + '">Reset to auto</button>')
+            + '<button data-a="save" style="' + btn + 'background:#1e3a8a;color:#fff;border-color:#1e3a8a;">Save</button></div></div>';
+        ov.onclick = e => {
+            const b = e.target.closest('[data-a]');
+            if (!b && e.target !== ov) return;
+            const a = b ? b.dataset.a : 'x';
+            if (a === 'save') {
+                _ycSaveDetails(ys.id,
+                    buyerFields.map((f, i) => Object.assign({ val: ov.querySelector('[data-buyer="' + i + '"]').value.trim() }, f)),
+                    lotFields.map((f, i) => Object.assign({ val: ov.querySelector('[data-lot="' + i + '"]').value.trim() }, f)));
+            } else if (a === 'reset') {
+                _ycSaveDetails(ys.id, buyerFields.map(f => Object.assign({ val: f.card }, f)), lotFields.map(f => Object.assign({ val: f.auto }, f)));
+            }
+            ov.remove();
+            resolve(a === 'x' ? null : a === 'save' ? 'saved' : a);
+        };
+        document.body.appendChild(ov);
+    });
+}
+function _ycSaveDetails(sessId, buyers, lots) {
+    const ys = (yarnSessions || []).find(x => String(x.id) === String(sessId));
+    if (!ys) { showToast('⚠ Yarn session not found — it may have been deleted'); return; }
+    // only what differs from the automatic value is stored, so the rest keeps updating by itself
+    const byHand = Object.assign({}, ys.buyers);
+    buyers.forEach(f => { const k = _ycKeyEnc(f.prog); if (f.val && f.val !== f.card) byHand[k] = f.val; else delete byHand[k]; });
+    const nos = Object.assign({}, ys.chNos);
+    lots.forEach(f => {
+        (ys.challans || []).forEach(r => { if (r.chNos) delete r.chNos[f.key]; });
+        if (f.val !== f.auto) nos[f.key] = f.val; else delete nos[f.key];
+    });
+    ys.buyers = byHand; ys.chNos = nos;
+    // challans already made for this return show the new buyer in the list as well
+    const changed = new Map(buyers.map(f => [f.prog, f.val || f.card]));
+    (ys.challans || []).forEach(r => {
+        const progs = (r.programs || []).map(p => String(p).trim());
+        if (!progs.some(p => changed.has(p))) return;
+        r.progBuyers = progs.map(p => ({ prog: p, buyer: changed.has(p) ? changed.get(p) : (((r.progBuyers || []).find(x => x.prog === p) || {}).buyer || '') }));
+        r.buyer = [...new Set(r.progBuyers.map(x => x.buyer).filter(Boolean))].join(' / ');
+    });
+    ys.lastModified = Date.now();
+    _syncYarnSessions();
+    _chxDirty = true;
+    try { if (histActiveTab === 'challans') renderChallanHistory(); } catch (e) {}
+}
+// From a yarn session's edit screens (works before a challan exists)
+async function editYarnDetails(sessId) {
+    const ys = (yarnSessions || []).find(x => String(x.id) === String(sessId));
+    if (!ys) { showToast('⚠ Save the session first'); return; }
+    const items = _ycItems(ys);
+    if (!items.length) { showToast('⚠ No programs in this return'); return; }
+    const r = await _ycDetailsSheet(ys, items, { title: 'Buyer & received challan · ' + ys.id });
+    if (r) showToast('✓ Challan details ' + (r === 'reset' ? 'reset to automatic' : 'saved'));
+}
+// ✏️ in History → Challans
+async function editYarnChallanChNos(sessId, key) {
     const ys = (yarnSessions || []).find(x => String(x.id) === String(sessId));
     const rec = ys && (ys.challans || []).find(c => c.key === key);
     if (!rec) { showToast('⚠ Challan not found'); return; }
-    const g = _ycGroupFromRec(ys, rec), lots = g.items.length ? (g.lots || []) : [];
-    if (!lots.length) { showToast('⚠ No yarn lots on this challan'); return; }
-    const bd = 'var(--border,#e2e8f0)', mu = 'var(--muted,#64748b)';
-    const inp = 'width:100%;box-sizing:border-box;margin-top:6px;padding:10px 12px;border:1.5px solid ' + bd + ';border-radius:10px;font-size:16px;font-weight:700;background:var(--white,#fff);color:var(--text,#0f172a);';
-    const btn = 'flex:1;padding:12px;border-radius:12px;font-size:13px;font-weight:800;cursor:pointer;border:1.5px solid ' + bd + ';background:var(--white,#fff);color:var(--text,#0f172a);';
-    const ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;';
-    ov.innerHTML = '<div style="width:100%;max-width:520px;max-height:88vh;overflow:auto;background:var(--white,#fff);color:var(--text,#0f172a);border-radius:18px 18px 0 0;padding:16px 16px 20px;">'
-        + '<div style="font-size:15px;font-weight:800;">Edit CH No · ' + _esc(rec.no) + '</div>'
-        + '<div style="font-size:11px;color:' + mu + ';margin-top:2px;">Filled from Yarn Received. Change any number; leave blank to print nothing.</div>'
-        + lots.map((l, i) => {
-            const pt = _ycYarnParts(l.label);
-            return '<div style="padding:10px 0;border-bottom:1px solid ' + bd + ';"><div style="font-size:12px;font-weight:800;">' + _esc(_ycProgNo(l.prog)) + '</div>'
-                + '<div style="font-size:11px;color:' + mu + ';margin-top:2px;">' + _esc(pt.desc) + (pt.lot ? ' · Lot ' + _esc(pt.lot) : '') + ' · ' + (l.kg === null || l.kg === undefined ? '—' : Number(l.kg).toFixed(2)) + ' kg</div>'
-                + '<input data-i="' + i + '" value="' + _escAttr(_ycLotChNo(g, ys, l)) + '" placeholder="Received challan no" style="' + inp + '"></div>';
-        }).join('')
-        + '<div style="display:flex;gap:8px;margin-top:14px;"><button data-a="x" style="' + btn + '">Cancel</button><button data-a="reset" style="' + btn + '">Reset to auto</button>'
-        + '<button data-a="save" style="' + btn + 'background:#0f172a;color:#fff;border-color:#0f172a;">Save</button></div></div>';
-    ov.onclick = async e => {
-        const b = e.target.closest('[data-a]');
-        if (!b && e.target !== ov) return;
-        const a = b ? b.dataset.a : 'x';
-        if (a !== 'x') {
-            if (a === 'reset') delete rec.chNos;
-            else { rec.chNos = {}; ov.querySelectorAll('input[data-i]').forEach(el => { rec.chNos[_ycLotKey(lots[+el.dataset.i])] = el.value.trim(); }); }
-            ys.lastModified = Date.now(); _syncYarnSessions(); _chxDirty = true;
-            showToast('✓ CH No ' + (a === 'reset' ? 'reset to automatic' : 'saved'));
-        }
-        ov.remove();
-        if (a !== 'x') await reprintYarnChallans([{ ys, rec }], 'view');
-    };
-    document.body.appendChild(ov);
+    const items = _ycItems(ys, rec.programs || []);
+    if (!items.length) { showToast('⚠ No yarn lots on this challan'); return; }
+    const r = await _ycDetailsSheet(ys, items, { title: 'Edit buyer & received challan · ' + rec.no });
+    if (!r) return;
+    showToast('✓ Challan details ' + (r === 'reset' ? 'reset to automatic' : 'saved'));
+    const cur = (yarnSessions || []).find(x => String(x.id) === String(sessId));
+    const now = cur && (cur.challans || []).find(c => c.key === key);
+    if (now) await reprintYarnChallans([{ ys: cur, rec: now }], 'view');
 }
 function buildReturnYarnChallanHTML(ys, g, challanNo) {
     const items = g.items || [];
@@ -22562,7 +22645,7 @@ function buildReturnYarnChallanHTML(ys, g, challanNo) {
         const lotBags = ls.reduce((a, l) => a + (l.bags || 0), 0), progBags = parseFloat(it.prog.bags) || 0;
         const pBags = lotBags || progBags;
         grandKg += it.kg || 0; grandBags += pBags; nLots += ls.length;
-        const pn = _ycProgNo(it.info.program), rowBuyer = it.info.buyers.join(' / ') || (g.progBuyers ? ((g.progBuyers.find(x => x.prog === it.info.program) || {}).buyer || '') : buyer);
+        const pn = _ycProgNo(it.info.program), rowBuyer = (ys.buyers && ys.buyers[_ycKeyEnc(it.info.program)]) || it.info.buyers.join(' / ') || (g.progBuyers ? ((g.progBuyers.find(x => x.prog === it.info.program) || {}).buyer || '') : buyer);
         ls.forEach((l, k) => {
             const pt = _ycYarnParts(l.label);
             const bagCell = (l.bags !== null && l.bags !== undefined && l.bags !== '') ? _ycFmtBags(l.bags) : (!lotBags && progBags && k === 0 ? _ycFmtBags(progBags) : '');
@@ -26139,7 +26222,53 @@ let _yhFiltersOpen = false;      // filter panel starts collapsed so the newest 
 let _yhLastSig     = '';         // detects filter/sort/view changes → paging restarts
 let _yhSelSig      = '';         // detects party/program list changes → dropdowns rebuild
 
+/* ── Saved yarn sessions open read-only; editing needs the password ── */
+const YARN_EDIT_PASSWORD = '1234';
+let _yrLocked = false;
+let _yrPwThen = null;
+
+function _yrAskPassword(then) {
+    _yrPwThen = then;
+    const pw = document.getElementById('yarnEditPwInput');
+    pw.value = '';
+    document.getElementById('yarnEditPwError').style.display = 'none';
+    document.getElementById('yarnEditPwModal').classList.add('open');
+    setTimeout(() => pw.focus(), 150);
+}
+function closeYarnEditPassword() {
+    document.getElementById('yarnEditPwModal').classList.remove('open');
+    _yrPwThen = null;
+}
+function confirmYarnEditPassword() {
+    const pw = document.getElementById('yarnEditPwInput');
+    if (pw.value.trim() !== YARN_EDIT_PASSWORD) {
+        document.getElementById('yarnEditPwError').style.display = 'block';
+        pw.focus(); pw.select();
+        return;
+    }
+    const then = _yrPwThen;
+    closeYarnEditPassword();
+    if (then) then();
+}
+function _yrSetLocked(locked) {
+    _yrLocked = locked;
+    document.getElementById('yarn-entry-screen').classList.toggle('yr-locked', locked);
+    ['yrScreenDate', 'yrTypeBtnReceipt', 'yrTypeBtnReturn', 'yrChallanNo', 'yrRemark'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = locked;
+    });
+}
+function yrUnlockSession() {
+    const id = _yrEditSessionId;
+    _yrAskPassword(() => {
+        if (!_yrOpen || _yrEditSessionId !== id) return;
+        _yrSetLocked(false);
+        _renderYrSelected();
+    });
+}
+
 function openYarnEntryScreen(party, date) {
+    _yrSetLocked(false);
     _yrEditSessionId = null;      // fresh session — never overwrite an existing one
     _yrParty       = party;
     _yrDate        = date;
@@ -26188,6 +26317,7 @@ function loadYarnSession(id) {
     if (!s) return;
 
     _yrEditSessionId = id;
+    _yrSetLocked(true);
     _yrParty = s.party || '';
     _yrDate  = s.date  || '';
 
@@ -26244,6 +26374,10 @@ function loadYarnSession(id) {
 
 function setYrType(type) {
     _yrType = type;
+    // buyer / received challan no belong to return challans of an already saved session
+    const det = document.getElementById('yrDetailsBtn');
+    const cur = _yrEditSessionId && (yarnSessions || []).find(x => x.id === _yrEditSessionId);
+    if (det) det.style.display = type === 'return' && cur && cur.type === 'return' ? '' : 'none';
     setTimeout(() => { try { _renderYrSelected(); } catch (e) {} }, 0);
     const bR  = document.getElementById('yrTypeBtnReceipt');
     const bRt = document.getElementById('yrTypeBtnReturn');
@@ -26311,23 +26445,60 @@ function yrSearchPrograms() {
                 ? (x.programs||[]).includes(p)
                 : x.program === p
         );
-        return `<div data-yrprog-idx="${i}" style="padding:11px 14px;cursor:${already?'default':'pointer'};font-size:13px;font-weight:${already?'600':'700'};color:${already?'var(--muted)':'var(--ink)'};border-bottom:1px solid var(--surface);display:flex;justify-content:space-between;align-items:center;" onmouseover="if(!${already})this.style.background='var(--surface)'" onmouseout="this.style.background=''">
-            <span>${_esc(p)}</span>
-            ${already ? '<span style="font-size:10px;color:var(--muted);">added</span>' : ''}
+        return `<div data-yrprog-idx="${i}" role="checkbox" aria-checked="${already}" style="padding:11px 14px;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink);background:${already?'var(--surface)':''};border-bottom:1px solid var(--surface);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span style="min-width:0;word-break:break-all;">${_esc(p)}</span>
+            <span style="width:22px;height:22px;flex:none;box-sizing:border-box;border-radius:6px;border:2px solid ${already?'#16a34a':'var(--border)'};background:${already?'#16a34a':'transparent'};color:#fff;font-size:14px;line-height:18px;text-align:center;">${already?'✓':''}</span>
         </div>`;
-    }).join('');
+    }).join('') + `<button type="button" data-yrprog-done style="position:sticky;bottom:0;width:100%;padding:11px;border:none;background:#1e3a8a;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">Done</button>`;
     // Store matches in a closure-accessible array so data-idx lookup works
     sg._yrMatches = matches;
     sg.onclick = function(e) {
+        // The list re-renders on every tick; don't let the "tap outside" closer see this tap
+        e.stopPropagation();
+        if (e.target.closest('[data-yrprog-done]')) { sg.style.display = 'none'; return; }
         const row = e.target.closest('[data-yrprog-idx]');
         if (!row) return;
-        const idx = parseInt(row.dataset.yrprogIdx, 10);
-        const prog = sg._yrMatches[idx];
-        if (prog && !_yrSelPrograms.find(x => x.program === prog)) {
-            yrSelectProgram(prog);
-        }
+        const prog = sg._yrMatches[parseInt(row.dataset.yrprogIdx, 10)];
+        if (!prog) return;
+        const top = sg.scrollTop;
+        if (row.getAttribute('aria-checked') === 'true') _yrUnselectProgram(prog);
+        else yrSelectProgram(prog);
+        sg.scrollTop = top;
     };
     sg.style.display = '';
+}
+
+// Un-ticking a program removes it; asks first if something was already typed for it
+function _yrUnselectProgram(prog) {
+    const idx = _yrSelPrograms.findIndex(x => x.type === 'group' ? (x.programs||[]).includes(prog) : x.program === prog);
+    const item = _yrSelPrograms[idx];
+    if (!item) return;
+    const isGroup = item.type === 'group';
+    const typed = isGroup
+        ? item.allocs[prog] || (item.allocBags || {})[prog]
+        : item.qtyReceived || item.bags || Object.values(item.yarnQtys || {}).some(Boolean) || Object.values(item.yarnBags || {}).some(Boolean);
+    if (typed && !confirm('Remove ' + prog + ' and the quantity entered for it?')) return;
+    if (!isGroup) _yrSelPrograms.splice(idx, 1);
+    else {
+        item.programs = item.programs.filter(p => p !== prog);
+        delete item.allocs[prog];
+        if (item.allocBags) delete item.allocBags[prog];
+        if (item.programs.length < 2) yrUngroupItem(idx);
+    }
+    _renderYrSelected();
+    yrSearchPrograms();
+}
+
+// One empty qty slot per distinct yarn lot on the program's cards
+function _yrEmptyLots(prog) {
+    const lots = {};
+    profiles.filter(p => (p.program || '').trim() === prog).forEach(c => {
+        (c.yarnDetails || []).forEach(y => {
+            const lbl = ((y.color ? '[' + y.color + '] ' : '') + (y.info || '')).trim();
+            if (lbl) lots[lbl] = '';
+        });
+    });
+    return lots;
 }
 
 function yrSelectProgram(prog) {
@@ -26335,23 +26506,11 @@ function yrSelectProgram(prog) {
         x.type === 'group' ? (x.programs||[]).includes(prog) : x.program === prog
     );
     if (alreadyAdded) return;
-    // Get distinct yarn types from all cards in this program
-    const cards = profiles.filter(p => (p.program || '').trim() === prog);
-    const yarnKeys = [];
-    const yarnSeen = {};
-    cards.forEach(c => {
-        (c.yarnDetails || []).forEach(y => {
-            const lbl = ((y.color ? '[' + y.color + '] ' : '') + (y.info || '')).trim();
-            if (lbl && !yarnSeen[lbl]) { yarnSeen[lbl] = true; yarnKeys.push(lbl); }
-        });
-    });
-    // Build yarnQtys without Object.fromEntries (better compatibility)
-    const yarnQtys = {};
-    yarnKeys.forEach(k => { yarnQtys[k] = ''; });
+    const yarnQtys = _yrEmptyLots(prog);
 
     _yrSelPrograms.push({
         program:     prog,
-        mode:        'total',
+        mode:        Object.keys(yarnQtys).length ? 'peryarn' : 'total',
         qtyReceived: '',
         yarnQtys
     });
@@ -26446,112 +26605,26 @@ function _yrUpdateQty(idx, val) {
     if (_yrSelPrograms[idx]) _yrSelPrograms[idx].qtyReceived = val;
 }
 
-/* ─── Yarn Numpad (tap-to-enter qty — mirrors Fabric's entry numpad, ───
-   but kept as its own separate _yr-prefixed state/function set so it
-   can never cross-contaminate Fabric's numpadVal/numpadModal globals) */
-let _yrNpVal    = '';
-let _yrNpTarget = null; // { kind: 'total'|'peryarn'|'grp', idx, key }
-
-// Sum every qty slot currently in _yrSelPrograms, optionally substituting
-// a live preview value for the one slot named by `target` (used both for
-// "Session Total" preview while typing, and could be reused for totals
-// elsewhere). Does NOT mutate any state.
-function _yrComputeSessionTotal(target, liveVal) {
-    let total = 0;
-    _yrSelPrograms.forEach((item, idx) => {
-        if (item.type === 'group') {
-            (item.programs || []).forEach(p => {
-                if (target && target.kind === 'grp' && target.idx === idx && target.key === p) total += liveVal;
-                else total += parseFloat(item.allocs[p]) || 0;
-            });
-        } else if (item.mode === 'peryarn') {
-            Object.keys(item.yarnQtys || {}).forEach(y => {
-                if (target && target.kind === 'peryarn' && target.idx === idx && target.key === y) total += liveVal;
-                else total += parseFloat(item.yarnQtys[y]) || 0;
-            });
-        } else {
-            if (target && target.kind === 'total' && target.idx === idx) total += liveVal;
-            else total += parseFloat(item.qtyReceived) || 0;
-        }
-    });
-    return total;
+/* ─── Yarn qty fields — typed with the phone's own keyboard ─────────── */
+function _yrQtyInput(idx, kind, key, val, label) {
+    const v = typeof val === 'number' ? val.toFixed(2) : (val || '');
+    return `<div style="position:relative;flex:1;min-width:0;">
+        <input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" class="yr-qty-inp"
+            placeholder="${_escAttr(label)}" value="${_escAttr(v)}" data-k="${_escAttr(key || '')}"
+            oninput="_yrQtyTyped(this,${idx},'${kind}')" onkeydown="if(event.key==='Enter')this.blur()"
+            style="width:100%;height:100%;min-height:42px;box-sizing:border-box;margin:0;padding:9px 34px 9px 12px;font-size:16px;font-weight:700;border-radius:10px;border:1.5px solid var(--blue);background:var(--white);color:var(--ink);">
+        <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:var(--muted);pointer-events:none;">kg</span>
+    </div>`;
 }
-
-function _yrOpenNumpad(kind, idx, key) {
+function _yrQtyTyped(el, idx, kind) {
     const item = _yrSelPrograms[idx];
-    if (!item) return;
-    let existing = '', label = '';
-    if (kind === 'grp') {
-        existing = item.allocs[key] || '';
-        label = (item.label ? item.label + ' · ' : '') + key;
-    } else if (kind === 'peryarn') {
-        existing = (item.yarnQtys || {})[key] || '';
-        label = item.program + ' · ' + key;
-    } else {
-        existing = item.qtyReceived || '';
-        label = item.program;
-    }
-    _yrNpTarget = { kind, idx, key };
-    _yrNpVal = existing ? String(existing) : '';
-    document.getElementById('yrNumpadCardLabel').textContent = label;
-    const disp = document.getElementById('yrNumpadDisplay');
-    disp.textContent = _yrNpVal || '0';
-    disp.classList.toggle('has-value', _yrNpVal.length > 0);
-    _yrNumpadUpdatePreview();
-    document.getElementById('yrNumpadModal').classList.add('open');
-}
-
-function _yrNumpadCancel() {
-    document.getElementById('yrNumpadModal').classList.remove('open');
-    _yrNpTarget = null;
-}
-
-function _yrNumpadKey(k) {
-    if (k === '_refresh') { /* just refresh */ }
-    else if (k === 'C') { _yrNpVal = ''; }
-    else if (k === '⌫') { _yrNpVal = _yrNpVal.slice(0, -1); }
-    else if (k === '.') { if (!_yrNpVal.includes('.')) _yrNpVal += '.'; }
-    else {
-        if (_yrNpVal.includes('.') && _yrNpVal.split('.')[1].length >= 2) return;
-        if (_yrNpVal.length >= 7) return;
-        _yrNpVal += k;
-    }
-    const disp = document.getElementById('yrNumpadDisplay');
-    disp.textContent = _yrNpVal || '0';
-    disp.classList.toggle('has-value', _yrNpVal.length > 0);
-    _yrNumpadUpdatePreview();
-}
-
-function _yrNumpadQuick(delta) {
-    const cur = parseFloat(_yrNpVal) || 0;
-    _yrNpVal = (cur + delta).toFixed(2).replace(/\.?0+$/, '');
-    const disp = document.getElementById('yrNumpadDisplay');
-    disp.textContent = _yrNpVal || '0';
-    disp.classList.toggle('has-value', _yrNpVal.length > 0);
-    _yrNumpadUpdatePreview();
-}
-
-function _yrNumpadUpdatePreview() {
-    const v = parseFloat(_yrNpVal) || 0;
-    const slotEl = document.getElementById('yrNumpadRtSlot');
-    const sessEl = document.getElementById('yrNumpadRtSess');
-    if (slotEl) slotEl.textContent = v.toFixed(2) + ' kg';
-    if (sessEl) sessEl.textContent = _yrComputeSessionTotal(_yrNpTarget, v).toFixed(2) + ' kg';
-}
-
-function _yrNumpadConfirm() {
-    if (!_yrNpTarget) { _yrNumpadCancel(); return; }
-    const { kind, idx, key } = _yrNpTarget;
-    const val  = _yrNpVal;
-    const item = _yrSelPrograms[idx];
-    if (item) {
-        if (kind === 'grp')          _yrSetGroupAlloc(idx, key, val);
-        else if (kind === 'peryarn') { if (!item.yarnQtys) item.yarnQtys = {}; item.yarnQtys[key] = val; }
-        else                          _yrUpdateQty(idx, val);
-    }
-    document.getElementById('yrNumpadModal').classList.remove('open');
-    _yrNpTarget = null;
-    _renderYrSelected();
+    if (!item || _yrLocked) return;
+    const parts = el.value.replace(/,/g, '.').replace(/[^\d.]/g, '').split('.');
+    const val = (parts.length > 1 ? parts[0] + '.' + parts.slice(1).join('').slice(0, 2) : parts[0]).slice(0, 9);
+    if (val !== el.value) el.value = val;
+    if (kind === 'grp')          _yrSetGroupAlloc(idx, el.dataset.k, val);
+    else if (kind === 'peryarn') _yrUpdateYarnQty(idx, el.dataset.k, val);
+    else                         _yrUpdateQty(idx, val);
 }
 
 // ── Group a set of individual programs into one batch entry ───────────
@@ -26559,14 +26632,23 @@ function yrGroupPrograms() {
     const indivItems = _yrSelPrograms.filter(x => x.type !== 'group');
     if (indivItems.length < 2) { showToast('⚠ Add at least 2 programs to create a group'); return; }
     const allocs = {};
-    indivItems.forEach(x => { allocs[x.program] = x.qtyReceived || ''; });
+    const allocBags = {};
+    indivItems.forEach(x => {
+        const per  = x.mode === 'peryarn';
+        const sum  = o => Object.values(o || {}).reduce((a, v) => a + (parseFloat(v) || 0), 0);
+        const qty  = per ? sum(x.yarnQtys) : parseFloat(x.qtyReceived) || 0;
+        const bags = per ? sum(x.yarnBags)  : parseFloat(x.bags) || 0;
+        allocs[x.program] = qty ? String(+qty.toFixed(2)) : '';
+        if (bags) allocBags[x.program] = bags;
+    });
     // Remove individual items, add one group entry
     _yrSelPrograms = _yrSelPrograms.filter(x => x.type === 'group');
     _yrSelPrograms.push({
         type:     'group',
         label:    '',
         programs: indivItems.map(x => x.program),
-        allocs
+        allocs,
+        allocBags
     });
     _renderYrSelected();
 }
@@ -26575,12 +26657,18 @@ function yrGroupPrograms() {
 function yrUngroupItem(idx) {
     const grp = _yrSelPrograms[idx];
     if (!grp || grp.type !== 'group') return;
-    const restored = (grp.programs || []).map(prog => ({
-        program:     prog,
-        mode:        'total',
-        qtyReceived: grp.allocs[prog] || '',
-        yarnQtys:    {}
-    }));
+    const restored = (grp.programs || []).map(prog => {
+        const yarnQtys = _yrEmptyLots(prog);
+        const qty = grp.allocs[prog] || '';
+        return {
+            program:     prog,
+            // a qty carried out of the group is a total; otherwise start on Per Yarn
+            mode:        !qty && Object.keys(yarnQtys).length ? 'peryarn' : 'total',
+            qtyReceived: qty,
+            bags:        (grp.allocBags || {})[prog] || '',
+            yarnQtys
+        };
+    });
     _yrSelPrograms.splice(idx, 1, ...restored);
     _renderYrSelected();
 }
@@ -26633,10 +26721,7 @@ function _renderYrGroupCard(item, idx) {
                     <div style="color:${yarnBal<0?'#dc2626':'#7e22ce'};">Yarn Bal: <b>${yarnBal>=0?'+':''}${yarnBal.toFixed(1)} kg</b></div>
                 </div>
             </div>
-            <button type="button" class="yr-group-alloc yr-qty-btn"
-                onclick="_yrOpenNumpad('grp', ${idx}, '${prog.replace(/'/g,"\\'")}')">${item.allocs[prog]
-                    ? `${parseFloat(item.allocs[prog]).toFixed(2)} kg <span style="font-weight:500;color:var(--muted);font-size:11px;">· tap to edit</span>`
-                    : `<span class="yr-qty-placeholder">Tap to enter yarn for ${_esc(prog)}…</span>`}</button>${_yrBagsInput(idx, 'grp', prog, (item.allocBags || {})[prog], false)}
+            <div style="margin-top:6px;">${_yrQtyInput(idx, 'grp', prog, item.allocs[prog], 'Yarn qty')}</div>${_yrBagsInput(idx, 'grp', prog, (item.allocBags || {})[prog], false)}
         </div>`;
     }).join('');
 
@@ -26647,9 +26732,9 @@ function _renderYrGroupCard(item, idx) {
                 <div class="yr-group-total" id="yrGroupTotal_${idx}">${groupTotal>0?groupTotal.toFixed(2)+' kg total':'—'}</div>
             </div>
             <div style="display:flex;gap:5px;flex-shrink:0;align-items:flex-start;margin-top:2px;">
-                <button onclick="_yrEqualSplit(${idx})"
+                <button class="yr-edit-only" onclick="_yrEqualSplit(${idx})"
                     style="font-size:10px;padding:5px 10px;border:1.5px solid #7c3aed;border-radius:8px;background:transparent;color:#7c3aed;cursor:pointer;font-weight:700;white-space:nowrap;">⊟ Equal Split</button>
-                <button onclick="yrUngroupItem(${idx})"
+                <button class="yr-edit-only" onclick="yrUngroupItem(${idx})"
                     style="font-size:10px;padding:5px 10px;border:1.5px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-weight:700;">Ungroup</button>
             </div>
         </div>
@@ -26669,40 +26754,28 @@ function _renderYrIndividualCard(item, idx) {
     const modePeryarn = item.mode === 'peryarn';
     const yarnKeys    = Object.keys(item.yarnQtys || {});
 
-    // Per-card breakdown
+    // Unique yarn lots across all cards of this program; per-card figures stay collapsed
+    const lots = new Map();
     let cardsHtml = '';
     st.cards.forEach(c => {
-        let cardDel = 0;
-        data.forEach(s => {
-            const sc = s.cards.find(x => x.name.toLowerCase() === c.cardName.toLowerCase());
-            if (sc && sc.entries) cardDel += sc.entries.reduce((a, e) => a + e.w, 0);
+        (c.yarnDetails || []).forEach(y => {
+            const lbl = ((y.color ? '[' + y.color + '] ' : '') + (y.info || '')).trim();
+            const key = lbl.toLowerCase().replace(/\s+/g, ' ');
+            if (lbl && !lots.has(key)) lots.set(key, lbl);
         });
         const cardTarget = parseFloat(c.qty) || 0;
+        const cardDel    = _yrCardDelivered(c.cardName);
         const cardBal    = cardTarget - cardDel;
-        let yarnLotHtml = '';
-        if (c.yarnDetails && c.yarnDetails.length) {
-            yarnLotHtml = c.yarnDetails.map(y => {
-                const color = y.color || '', info = y.info || '';
-                return `<div style="display:flex;align-items:flex-start;gap:6px;padding:3px 0;">
-                    ${color?`<span style="font-size:9px;font-weight:800;background:#eff6ff;color:#1e40af;border-radius:4px;padding:1px 6px;flex-shrink:0;white-space:nowrap;">${_esc(color)}</span>`:''}
-                    <span style="font-size:10px;color:var(--muted);line-height:1.4;">${_esc(info)}</span>
-                </div>`;
-            }).join('');
-        } else {
-            yarnLotHtml = '<div style="font-size:10px;color:var(--muted);font-style:italic;">No yarn details on file</div>';
-        }
-        cardsHtml += `<div style="border:1px solid var(--border);border-radius:10px;padding:9px 11px;margin-bottom:6px;background:var(--surface);">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-                <div style="font-size:12px;font-weight:800;color:var(--ink);">${_esc(c.cardName)}</div>
-                <div style="display:flex;gap:6px;font-size:10px;font-family:Arial,sans-serif;flex-shrink:0;">
-                    <span style="background:#eff6ff;color:#1e40af;font-weight:700;padding:2px 6px;border-radius:5px;">T: ${cardTarget.toFixed(1)}</span>
-                    <span style="background:#f0fdf4;color:#166534;font-weight:700;padding:2px 6px;border-radius:5px;">D: ${cardDel.toFixed(1)}</span>
-                    <span style="background:${cardBal>0?'#fff7ed':'#f0fdf4'};color:${cardBal>0?'#c2410c':'#166534'};font-weight:700;padding:2px 6px;border-radius:5px;">B: ${cardBal.toFixed(1)}</span>
-                </div>
-            </div>
-            <div style="padding-left:4px;border-left:2px solid var(--blue);">${yarnLotHtml}</div>
+        cardsHtml += `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:10px;font-family:Arial,sans-serif;">
+            <b style="color:var(--ink);min-width:0;word-break:break-all;">${_esc(c.cardName)}</b>
+            <span style="color:var(--muted);white-space:nowrap;">T ${cardTarget.toFixed(1)} · D ${cardDel.toFixed(1)} · <b style="color:${cardBal>0?'#c2410c':'#166534'};">B ${cardBal.toFixed(1)}</b></span>
         </div>`;
     });
+    // In Per Yarn mode the input labels already name every lot, so don't list them twice
+    const lotsHtml = modePeryarn && yarnKeys.length ? '' : (lots.size
+        ? `<div style="border-left:2px solid var(--blue);padding-left:7px;margin-top:4px;">${[...lots.values()].map(l =>
+            `<div style="font-size:10px;color:var(--muted);line-height:1.5;">${_esc(l)}</div>`).join('')}</div>`
+        : '<div style="font-size:10px;color:var(--muted);font-style:italic;margin-top:4px;">No yarn details on file</div>');
 
     // Per-yarn inputs
     let perYarnHtml = '';
@@ -26710,11 +26783,7 @@ function _renderYrIndividualCard(item, idx) {
         perYarnHtml = yarnKeys.map((y, yi) =>
             `<div style="margin-bottom:10px;">
                 <div style="font-size:11px;font-weight:700;color:var(--ink);margin-bottom:4px;word-break:break-all;">◆ ${_esc(y)}</div>
-                <div style="display:flex;gap:8px;align-items:stretch;"><button type="button" class="yr-qty-btn"
-                    onclick="_yrOpenNumpad('peryarn', ${idx}, '${y.replace(/'/g,"\\'")}')"
-                    style="flex:1;min-width:0;font-size:14px;font-weight:700;padding:9px 12px;border-radius:10px;border:1.5px solid var(--blue);background:var(--white);color:var(--ink);box-sizing:border-box;">${item.yarnQtys[y]
-                        ? `${parseFloat(item.yarnQtys[y]).toFixed(2)} kg`
-                        : `<span class="yr-qty-placeholder">Tap to enter 0.00 kg…</span>`}</button>${_yrBagsInput(idx, 'peryarn', y, (item.yarnBags || {})[y], true)}</div>
+                <div style="display:flex;gap:8px;align-items:stretch;">${_yrQtyInput(idx, 'peryarn', y, item.yarnQtys[y], '0.00')}${_yrBagsInput(idx, 'peryarn', y, (item.yarnBags || {})[y], true)}</div>
             </div>`
         ).join('');
     }
@@ -26727,7 +26796,7 @@ function _renderYrIndividualCard(item, idx) {
                 <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">Program</div>
                 <div style="font-size:12px;font-weight:800;color:var(--ink);word-break:break-all;line-height:1.4;">${_esc(item.program)}</div>
             </div>
-            <button onclick="yrRemoveProgram(${idx})"
+            <button class="yr-edit-only" onclick="yrRemoveProgram(${idx})"
                 style="font-size:11px;padding:3px 9px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;flex-shrink:0;">✕</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:5px;margin-bottom:12px;">
@@ -26752,22 +26821,20 @@ function _renderYrIndividualCard(item, idx) {
                 <div style="font-size:7px;color:#7e22ce;">kg net</div>
             </div>
         </div>
-        <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">${st.cards.length} Card${st.cards.length!==1?'s':''} — Yarn Lots</div>
-        ${cardsHtml||'<div style="font-size:11px;color:var(--muted);padding:6px 0;">No cards found for this program</div>'}
+        ${st.cards.length ? `<details ${item.showCards?'open':''} ontoggle="if(_yrSelPrograms[${idx}])_yrSelPrograms[${idx}].showCards=this.open">
+            <summary style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;cursor:pointer;padding:2px 0;">Yarn Lots · ${st.cards.length} card${st.cards.length!==1?'s':''}</summary>
+            <div style="margin:4px 0;">${cardsHtml}</div>
+        </details>${lotsHtml}` : '<div style="font-size:11px;color:var(--muted);padding:6px 0;">No cards found for this program</div>'}
         <div style="border-top:1.5px solid var(--border);margin-top:12px;padding-top:12px;">
             <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Yarn Received Entry</div>
-            <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <div class="yr-edit-only" style="display:flex;gap:6px;margin-bottom:10px;">
                 <button onclick="_yrSetMode(${idx},'total')"
                     style="flex:1;padding:8px;border-radius:9px;border:1.5px solid ${modeTotal?'#1e3a8a':'var(--border)'};background:${modeTotal?'#1e3a8a':'transparent'};color:${modeTotal?'#fff':'var(--muted)'};font-size:11px;font-weight:700;cursor:pointer;">Total</button>
                 ${yarnKeys.length?`<button onclick="_yrSetMode(${idx},'peryarn')"
                     style="flex:1;padding:8px;border-radius:9px;border:1.5px solid ${modePeryarn?'#16a34a':'var(--border)'};background:${modePeryarn?'#16a34a':'transparent'};color:${modePeryarn?'#fff':'var(--muted)'};font-size:11px;font-weight:700;cursor:pointer;">Per Yarn</button>`:''}
             </div>
             <div style="display:${modeTotal?'block':'none'};">
-                <button type="button" class="yr-qty-btn"
-                    onclick="_yrOpenNumpad('total', ${idx})"
-                    style="width:100%;font-size:16px;font-weight:700;padding:12px 14px;border-radius:10px;border:1.5px solid var(--blue);background:var(--white);color:var(--ink);box-sizing:border-box;">${item.qtyReceived
-                        ? `${parseFloat(item.qtyReceived).toFixed(2)} kg <span style="font-weight:500;color:var(--muted);font-size:11px;">· tap to edit</span>`
-                        : `<span class="yr-qty-placeholder">Tap to enter total yarn received (kg)…</span>`}</button>${_yrBagsInput(idx, 'total', '', item.bags, false)}
+                <div style="display:flex;">${_yrQtyInput(idx, 'total', '', item.qtyReceived, 'Total yarn qty')}</div>${_yrBagsInput(idx, 'total', '', item.bags, false)}
             </div>
             <div style="display:${modePeryarn?'block':'none'};">
                 ${perYarnHtml||'<div style="font-size:11px;color:var(--muted);padding:4px 0;">No yarn lots on file — use Total mode</div>'}
@@ -26794,16 +26861,20 @@ function _renderYrSelected() {
     // Show "Group all" button when 2+ individual programs are present
     const indivCount = _yrSelPrograms.filter(x => x.type !== 'group').length;
     if (indivCount >= 2) {
-        html += `<button onclick="yrGroupPrograms()"
+        html += `<button class="yr-edit-only" onclick="yrGroupPrograms()"
             style="width:100%;padding:11px;border:1.5px solid #7c3aed;border-radius:12px;background:#faf5ff;color:#7c3aed;font-size:12px;font-weight:800;cursor:pointer;margin-bottom:12px;letter-spacing:.2px;">
             🔗 Group all ${indivCount} programs into one batch entry</button>`;
     }
 
     cont.innerHTML = html;
 
-    // ── Event delegation: qty fields are now tap-to-numpad buttons
-    // (handled by their own onclick → _yrOpenNumpad); the group label
-    // is the only plain text <input> left in this list.
+    if (_yrLocked) {
+        cont.querySelectorAll('button, input').forEach(el => { el.disabled = true; });
+        cont.querySelectorAll('.yr-qty-inp').forEach(el => { el.placeholder = '—'; });
+    }
+
+    // ── Event delegation for the group label (qty and bags inputs
+    // handle their own oninput).
     cont.oninput = function(e) {
         const el = e.target;
         if (el.tagName !== 'INPUT') return;
@@ -26828,6 +26899,7 @@ function yrRemoveProgram(idx) {
 // Ledger/Summary/edit/delete/merge code already understands for batch
 // groups (_sessPrograms() etc.), so none of that logic needed to change.
 function saveYarnReceipt() {
+    if (_yrLocked) return;
     if (!_yrSelPrograms.length) { showToast('⚠ Add at least one program'); return; }
 
     const remark    = ((document.getElementById('yrRemark')||{}).value||'').trim();
@@ -26985,6 +27057,9 @@ function _yeTextToPicker() {
 }
 
 function editYarnSession(id, prog) {
+    _yrAskPassword(() => _openYarnEditModal(id, prog));
+}
+function _openYarnEditModal(id, prog) {
     const s = (yarnSessions || []).find(x => x.id === id);
     if (!s) return;
     const isGroup = !s.program && s.programs && s.programs.length > 1;
@@ -27049,6 +27124,7 @@ function editYarnSession(id, prog) {
 
 function setYeType(type) {
     document.getElementById('yarnEditType').value = type;
+    document.getElementById('yeDetailsBtn').style.display = type === 'return' ? '' : 'none';
     const bR  = document.getElementById('yeTypeBtnReceipt');
     const bRt = document.getElementById('yeTypeBtnReturn');
     if (type === 'receipt') {
@@ -27717,6 +27793,9 @@ let _yamSessionId     = null;
 let _yamMergeTargetId = null;
 
 function openYarnAddMergeModal(id) {
+    _yrAskPassword(() => _openYarnAddMergeForm(id));
+}
+function _openYarnAddMergeForm(id) {
     const s = (yarnSessions||[]).find(x => x.id === id);
     if (!s) return;
     _yamSessionId     = id;
@@ -30557,6 +30636,348 @@ body.dark-mode #lhBox{--bg:#111a2e;--fg:#e8eefc;--mu:#94a3b8;--ln:#26334f}
         if (!downSince) downSince = Date.now();
         else if (Date.now() - downSince > 15000) { downSince = 0; kick(0); }
     }, 3000);
+})();
+</script>
+<script id="home-yarn-js">
+/* ── Home hero: a yarn ball you can spin, threads you can pluck, knitting you can swipe ── */
+(function () {
+    const home = document.getElementById('home-screen');
+    const hero = home && home.querySelector('.fc-hero');
+    const cv = hero && hero.querySelector('.fc-yarnfx');
+    if (!cv || !cv.getContext) return;
+    const ctx = cv.getContext('2d');
+    const gapBall = hero.querySelector('.fc-gap-ball'), gapKnit = hero.querySelector('.fc-gap-knit');
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
+    const TAU = Math.PI * 2;
+    const PALETTE = {
+        fabric: { light: ['#1e3a8a', '#3b63e0', '#0d9488', '#38bdf8'], dark: ['#4f7cff', '#93c5fd', '#2dd4bf', '#7dd3fc'] },
+        yarn:   { light: ['#14532d', '#16a34a', '#0d9488', '#4ade80'], dark: ['#22c55e', '#86efac', '#2dd4bf', '#bbf7d0'] }
+    };
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+    const target = () => PALETTE[(document.getElementById('sessSeg') || {}).dataset?.t === 'yarn' ? 'yarn' : 'fabric']
+        [document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'].map(rgb);
+    let col = target();
+    const C = (i, a) => `rgba(${col[i][0] | 0},${col[i][1] | 0},${col[i][2] | 0},${a})`;
+
+    // yarn wound on a ball: bands of parallel circles, each band around its own axis
+    const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const bands = [[.2, 1, .1], [1, .15, .4], [-.6, .5, .8], [.7, -.7, .2], [-.2, -.3, 1]].map(axis => {
+        const n = norm(axis), u = norm(cross(n, Math.abs(n[0]) < .9 ? [1, 0, 0] : [0, 1, 0])), v = cross(n, u);
+        return [-.44, -.22, 0, .22, .44].map(o => {
+            const k = Math.sqrt(1 - o * o), pts = [];
+            for (let i = 0; i <= 36; i++) {
+                const c = Math.cos(i / 36 * TAU) * k, s = Math.sin(i / 36 * TAU) * k;
+                pts.push([0, 1, 2].map(d => u[d] * c + v[d] * s + n[d] * o));
+            }
+            return pts;
+        });
+    });
+
+    let W = 0, H = 0, bx = 0, by = 0, R = 34, knitY = 0;
+    let t = 0, spin = 0, boost = .9, raf = 0, last = 0;
+    const N = 17, SW = 14, RH = 11;
+    let row = 3, done = 0, slide = 0, ripple = null;
+
+    // everything the finger can push around
+    let touch = null, tilt = .5, spinV = 0, tiltV = 0, ox = 0, oy = 0, ovx = 0, ovy = 0;
+    let bits = [], pops = [], hint = 1, used = false, myRows = 0;
+    const strings = Array.from({ length: 6 }, () => ({ amp: 0, x: 0, ph: 0, hold: null }));   // 3 per side
+    const buzz = ms => { try { if (typeof triggerHaptic === 'function') triggerHaptic(ms); } catch (e) {} };
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // resting shape of one thread, before the finger pulls or plucks it
+    function rest(n, u) {
+        const side = n < 3 ? -1 : 1, k = n % 3, env = Math.min(1, u * 2.2);
+        const x0 = bx + ox + side * R * .7, x1 = side < 0 ? -10 : W + 10;
+        return [x0 + (x1 - x0) * u,
+            by + oy * (1 - u) + (k - 1) * u * R * .75 + Math.sin(u * (7 + k * 2) - t * (2.1 + k * .35) + side + k * 2) * (6 + k * 3 + boost * 7) * env];
+    }
+    function at(n, u) {
+        const p = rest(n, u), st = strings[n];
+        const x = st.hold ? st.hold.x : st.x, g = Math.exp(-(((p[0] - x) / 62) ** 2)) * Math.min(1, u * 5);
+        p[1] += g * (st.hold ? st.hold.dy : st.amp * Math.sin(st.ph));
+        return p;
+    }
+    // which point of thread n lies under screen x (null if it doesn't reach there)
+    function under(n, x) {
+        const side = n < 3 ? -1 : 1, x0 = bx + ox + side * R * .7, x1 = side < 0 ? -10 : W + 10;
+        const u = (x - x0) / (x1 - x0);
+        return u > .02 && u < .98 ? { u, y: rest(n, u)[1] } : null;
+    }
+    function pluck(n, x, amp) {
+        const st = strings[n];
+        st.x = x; st.amp = clamp(amp, -34, 34); st.ph = Math.PI / 2;
+    }
+
+    function size() {
+        const w = hero.clientWidth, h = hero.clientHeight;
+        if (!w || !h) return false;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = w; H = h;
+        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bx = w / 2; by = gapBall.offsetTop + gapBall.offsetHeight / 2;
+        R = Math.min(38, gapBall.offsetHeight * .4);
+        knitY = gapKnit.offsetTop + 8;
+        return true;
+    }
+
+    // loose threads unwinding from the ball to both edges, with light running along them
+    function threads() {
+        for (let n = 0; n < 6; n++) {
+            const side = n < 3 ? -1 : 1, k = n % 3, st = strings[n], x0 = bx + ox + side * R * .7, x1 = side < 0 ? -10 : W + 10;
+            const hot = st.hold ? 1 : Math.min(1, Math.abs(st.amp) / 20);
+            const g = ctx.createLinearGradient(x0, 0, x1, 0);
+            g.addColorStop(0, C((k + 1) % 3, .85)); g.addColorStop(.55, C(hot > .1 ? 3 : (k + 1) % 3, .45 + hot * .55)); g.addColorStop(1, C(k % 3, 0));
+            ctx.strokeStyle = g; ctx.lineWidth = 1.9 - k * .4 + hot * 1.2;
+            ctx.beginPath();
+            for (let i = 0; i <= 48; i++) { const p = at(n, i / 48); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+            ctx.stroke();
+            const u = (t * (.22 + k * .06) + k * .37 + (side > 0 ? .5 : 0)) % 1, p = at(n, u);
+            ctx.fillStyle = C(3, .28 * (1 - u)); ctx.beginPath(); ctx.arc(p[0], p[1], 5.5, 0, TAU); ctx.fill();
+            ctx.fillStyle = C(3, 1 - u);         ctx.beginPath(); ctx.arc(p[0], p[1], 1.9, 0, TAU); ctx.fill();
+        }
+    }
+
+    // a thread circling the ball in 3D: half behind it, half in front
+    function orbit(front) {
+        ctx.lineWidth = 1.5;
+        let bead = null;
+        for (let i = 0; i < 46; i++) {
+            const a = t * 1.7 - i * .075, z = Math.sin(a);
+            if ((z >= 0) !== front) continue;
+            const pt = q => [bx + Math.cos(q) * R * 1.6, by + Math.sin(q) * R * .46 + Math.cos(q) * R * .34];
+            const p = pt(a), n = pt(a - .08);
+            ctx.strokeStyle = C(2, (1 - i / 46) * (front ? .95 : .4));
+            ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(n[0], n[1]); ctx.stroke();
+            if (!i) bead = p;
+        }
+        if (bead) {
+            ctx.fillStyle = C(3, .3); ctx.beginPath(); ctx.arc(bead[0], bead[1], 6, 0, TAU); ctx.fill();
+            ctx.fillStyle = C(3, 1);  ctx.beginPath(); ctx.arc(bead[0], bead[1], 2.6, 0, TAU); ctx.fill();
+        }
+    }
+
+    function ball() {
+        let g = ctx.createRadialGradient(bx, by, R * .6, bx, by, R * 2.1);
+        g.addColorStop(0, C(1, .22 + boost * .18)); g.addColorStop(1, C(1, 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, R * 2.1, 0, TAU); ctx.fill();
+        orbit(false);
+        g = ctx.createRadialGradient(bx - R * .35, by - R * .4, R * .1, bx, by, R);
+        g.addColorStop(0, C(1, 1)); g.addColorStop(1, C(0, 1));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, R, 0, TAU); ctx.fill();
+
+        const ca = Math.cos(spin), sa = Math.sin(spin), cb = Math.cos(tilt), sb = Math.sin(tilt), cz = Math.cos(-.32), sz = Math.sin(-.32);
+        bands.forEach((band, b) => {
+            const paths = [new Path2D(), new Path2D(), new Path2D()];
+            band.forEach(strand => {
+                let px, py, pz;
+                strand.forEach((p, i) => {
+                    let x = p[0] * ca + p[2] * sa, z = -p[0] * sa + p[2] * ca, y = p[1];
+                    const y2 = y * cb - z * sb; z = y * sb + z * cb; y = y2;
+                    const sx = bx + (x * cz - y * sz) * R * .97, sy = by + (x * sz + y * cz) * R * .97;
+                    if (i && z + pz > 0) { const q = paths[Math.min(2, (z + pz) * 1.5 | 0)]; q.moveTo(px, py); q.lineTo(sx, sy); }
+                    px = sx; py = sy; pz = z;
+                });
+            });
+            paths.forEach((q, depth) => {
+                ctx.lineWidth = 1.1 + depth * .35;
+                ctx.strokeStyle = b % 2 ? `rgba(255,255,255,${.16 + depth * .2})` : C(3, .22 + depth * .3);
+                ctx.stroke(q);
+            });
+        });
+        g = ctx.createRadialGradient(bx - R * .4, by - R * .5, 0, bx - R * .4, by - R * .5, R * .9);
+        g.addColorStop(0, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, R, 0, TAU); ctx.fill();
+        orbit(true);
+    }
+
+    // weft knitting: the top course is knitted across, finished courses move down and fade
+    function stitch(x, y, color, alpha, s) {
+        const cx = x + SW / 2, hw = SW / 2 * s, h = RH * 1.25 * s;
+        ctx.strokeStyle = C(color, alpha); ctx.lineWidth = 3.4 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx - hw + 2, y); ctx.bezierCurveTo(cx - hw, y + h * .55, cx - 2, y + h * .5, cx - .8, y + h);
+        ctx.moveTo(cx + hw - 2, y); ctx.bezierCurveTo(cx + hw, y + h * .55, cx + 2, y + h * .5, cx + .8, y + h);
+        ctx.stroke();
+    }
+    function knit() {
+        const left = bx - N * SW / 2, wave = i => Math.sin(t * 2.2 + i * .45) * 1.4;
+        const edge = i => Math.min(1, (Math.min(i, N - 1 - i) + 1) / 4);      // soft ends
+        for (let k = 3; k >= 1; k--) for (let i = 0; i < N; i++)
+            stitch(left + i * SW, knitY + (k - slide) * RH + wave(i), (row - k) % 3, (1 - (k - slide) * .26) * edge(i), 1);
+        const ltr = row % 2 === 0;
+        for (let j = 0; j < Math.ceil(done) && j < N; j++) {
+            const i = ltr ? j : N - 1 - j, age = Math.min(1, done - j);
+            stitch(left + i * SW, knitY - slide * RH + wave(i), row % 3, edge(i), .45 + .55 * age + Math.sin(age * Math.PI) * .18);
+        }
+        const hx = left + (ltr ? done : N - done) * SW, hy = knitY + wave((hx - left) / SW) - 2;
+        const from = ltr ? left - 34 : left + N * SW + 34;
+        ctx.lineWidth = 1.5; ctx.strokeStyle = C(row % 3, .8);
+        ctx.beginPath(); ctx.moveTo(from, hy - 2);
+        ctx.quadraticCurveTo((from + hx) / 2, hy - 15 + Math.sin(t * 9) * 2.5, hx, hy);
+        ctx.stroke();
+        const d = ltr ? 1 : -1;
+        ctx.lineWidth = 2.4; ctx.strokeStyle = document.documentElement.getAttribute('data-theme') === 'dark' ? '#cbd5e1' : '#64748b';
+        ctx.beginPath(); ctx.moveTo(hx + d * 3, hy + 5); ctx.lineTo(hx - d * 9, hy - 12); ctx.stroke();
+        ctx.fillStyle = C(3, .35); ctx.beginPath(); ctx.arc(hx, hy, 6.5 + Math.sin(t * 12) * 1.2, 0, TAU); ctx.fill();
+        ctx.fillStyle = C(3, 1);   ctx.beginPath(); ctx.arc(hx, hy, 2.4, 0, TAU); ctx.fill();
+    }
+
+    function burst(x, y) {
+        for (let i = 0; i < 22; i++) {
+            const a = i / 22 * TAU + Math.random() * .3, v = 70 + Math.random() * 130;
+            bits.push({ x: x + Math.cos(a) * R * .8, y: y + Math.sin(a) * R * .8, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, a, s: 4 + Math.random() * 5, c: i % 4, life: 1 });
+        }
+    }
+    function extras() {
+        ctx.lineWidth = 2.4;
+        bits.forEach(q => {                                  // curly off-cuts of yarn
+            ctx.strokeStyle = C(q.c, q.life);
+            ctx.beginPath(); ctx.arc(q.x, q.y, q.s, q.a, q.a + 3.6); ctx.stroke();
+        });
+        ctx.textAlign = 'center'; ctx.font = "800 12px 'Inter',sans-serif";
+        pops.forEach(q => { ctx.fillStyle = C(1, q.life); ctx.fillText(q.text, q.x, q.y - (1 - q.life) * 26); });
+        if (hint > 0) {
+            ctx.font = "700 10px 'Inter',sans-serif";
+            ctx.fillStyle = document.documentElement.getAttribute('data-theme') === 'dark' ? `rgba(148,163,184,${hint})` : `rgba(100,116,139,${hint})`;
+            ctx.fillText('Spin the ball  ·  Pluck a thread  ·  Swipe to knit', bx, H - 4);
+        }
+    }
+    function draw() {
+        ctx.clearRect(0, 0, W, H);
+        ctx.lineCap = 'round';
+        threads();
+        const cx = bx, cy = by;                              // the ball wobbles with the pull, the knitting doesn't
+        bx += ox; by += oy; ball(); bx = cx; by = cy;
+        knit(); extras();
+        if (ripple) {
+            ctx.strokeStyle = C(2, 1 - ripple.a); ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(ripple.x, ripple.y, 8 + ripple.a * 60, 0, TAU); ctx.stroke();
+        }
+    }
+    function frame(now) {
+        raf = requestAnimationFrame(frame);
+        if (now - last < 22) return;                       // ~40 fps is plenty, easier on the battery
+        const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+        if (!W && !size()) return;
+        t += dt; boost = Math.max(0, boost - dt * .75);
+        if (!touch || touch.mode !== 'ball') {
+            spin += dt * (.8 + boost * 5 + spinV); tilt += dt * tiltV + (.5 - tilt) * dt * .7;
+            spinV *= Math.exp(-1.4 * dt); tiltV *= Math.exp(-2 * dt);
+            ovx += (-190 * ox - 11 * ovx) * dt; ovy += (-190 * oy - 11 * ovy) * dt; ox += ovx * dt; oy += ovy * dt;
+        }
+        strings.forEach(st => { st.ph += dt * 30; st.amp *= Math.exp(-2.6 * dt); });
+        bits.forEach(q => { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 260 * dt; q.a += dt * 7; q.life -= dt * 1.1; });
+        bits = bits.filter(q => q.life > 0);
+        pops.forEach(q => q.life -= dt * .9); pops = pops.filter(q => q.life > 0);
+        if (used || t > 9) hint = Math.max(0, hint - dt * 1.5);
+        const to = target();
+        col = col.map((c, i) => c.map((v, d) => v + (to[i][d] - v) * Math.min(1, dt * 6)));
+        if (!touch || touch.mode !== 'knit') done += dt * (8 + boost * 14);   // your finger takes over while knitting
+        slide = Math.max(0, slide - dt * 3.4);
+        if (done >= N + (touch && touch.mode === 'knit' ? 0 : .6)) nextRow();
+        if (ripple && (ripple.a += dt * 1.7) >= 1) ripple = null;
+        draw();
+    }
+    // runs only while the home screen is actually on show
+    function sync() {
+        const on = home.classList.contains('active') && !document.hidden;
+        cancelAnimationFrame(raf); raf = 0; last = 0;
+        if (!on || !size()) return;
+        if (still && still.matches) { col = target(); done = N * .65; boost = 0; draw(); }
+        else raf = requestAnimationFrame(frame);
+    }
+    const watch = new MutationObserver(sync);
+    watch.observe(home, { attributes: true, attributeFilter: ['class'] });
+    if (still && still.matches) {
+        watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        const seg = document.getElementById('sessSeg'); if (seg) watch.observe(seg, { attributes: true, attributeFilter: ['data-t'] });
+    }
+    document.addEventListener('visibilitychange', sync);
+    if (window.ResizeObserver) new ResizeObserver(sync).observe(hero); else window.addEventListener('resize', sync);
+    function nextRow() {
+        const mine = touch && touch.mode === 'knit';
+        done = 0; row++; slide = 1;
+        if (mine) {
+            myRows++; touch.wait = true;
+            pops.push({ text: '+1 row' + (myRows > 1 ? '  ·  ' + myRows + ' by you' : ''), x: bx, y: knitY - 4, life: 1 });
+            buzz(18);
+        }
+    }
+    const where = e => { const r = hero.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    function knitTo(x) {
+        const left = bx - N * SW / 2, p = row % 2 === 0 ? (x - left) / SW : (left + N * SW - x) / SW;
+        // after a finished row, wait until the finger is near the new starting edge, so one swipe is one row
+        if (touch.wait) { if (p > 5) return; touch.wait = false; }
+        const before = done | 0;
+        done = Math.max(done, Math.min(p, done + 4, N));
+        if ((done | 0) > before && (done | 0) % 4 === 0) buzz(6);
+        if (done >= N) nextRow();
+    }
+    hero.addEventListener('pointerdown', e => {
+        if (!raf) return;
+        const p = where(e);
+        touch = { id: e.pointerId, x: p.x, y: p.y, x0: p.x, y0: p.y, moved: 0, time: performance.now(), mode: 'thread' };
+        used = true;
+        try { hero.setPointerCapture(e.pointerId); } catch (x) {}
+        if (Math.hypot(p.x - bx, p.y - by) < R * 1.45) { touch.mode = 'ball'; spinV = tiltV = 0; buzz(8); }
+        else if (p.y > knitY - 16 && p.y < knitY + 58) { touch.mode = 'knit'; knitTo(p.x); }
+        else {
+            ripple = { x: p.x, y: p.y, a: 0 };
+            let best = null;
+            strings.forEach((st, n) => { const h = under(n, p.x); if (h && Math.abs(h.y - p.y) < 18 && (!best || Math.abs(h.y - p.y) < best.d)) best = { n, d: Math.abs(h.y - p.y), y: h.y }; });
+            if (best) { touch.grab = best.n; strings[best.n].hold = { x: p.x, dy: p.y - best.y }; buzz(8); }
+        }
+    });
+    hero.addEventListener('pointermove', e => {
+        if (!touch || e.pointerId !== touch.id) return;
+        const p = where(e), dx = p.x - touch.x, dy = p.y - touch.y, now = performance.now();
+        const dt = Math.max(.008, (now - touch.time) / 1000);
+        touch.moved += Math.hypot(dx, dy);
+        if (touch.mode === 'ball') {
+            spin += dx / R * .9; tilt += dy / R * .9;
+            spinV = clamp(dx / R / dt * .8, -16, 16); tiltV = clamp(dy / R / dt * .8, -10, 10);
+            ox = clamp((p.x - touch.x0) * .3, -22, 22); oy = clamp((p.y - touch.y0) * .3, -18, 18); ovx = ovy = 0;
+        } else if (touch.mode === 'knit') knitTo(p.x);
+        else if (touch.grab !== undefined) {
+            const h = under(touch.grab, p.x), pull = h ? p.y - h.y : 99;
+            if (Math.abs(pull) < 40) strings[touch.grab].hold = { x: p.x, dy: pull };
+            else { snap(); }                                  // pulled too far: it slips off and twangs
+        } else strings.forEach((st, n) => {                   // strumming across the threads
+            const a = under(n, touch.x), b = under(n, p.x);
+            if (a && b && (touch.y - a.y) * (p.y - b.y) < 0) { pluck(n, p.x, clamp(Math.abs(dy) * 1.6, 12, 26) * Math.sign(dy || 1)); buzz(6); }
+        });
+        touch.x = p.x; touch.y = p.y; touch.time = now;
+    });
+    function snap() {
+        const n = touch.grab, st = strings[n];
+        if (st.hold) { pluck(n, st.hold.x, st.hold.dy); st.hold = null; buzz(14); }
+        delete touch.grab;
+    }
+    function lift(e) {
+        if (!touch || e.pointerId !== touch.id) return;
+        if (touch.grab !== undefined) snap();
+        if (touch.mode === 'ball') {
+            if (touch.moved < 9 && e.type === 'pointerup') { burst(bx, by); boost = 1; ovy = -130; buzz(25); }
+            else if (performance.now() - touch.time > 90) spinV = tiltV = 0;     // held still before letting go
+        }
+        touch = null;
+    }
+    hero.addEventListener('pointerup', lift);
+    hero.addEventListener('pointercancel', lift);
+
+    // typing a party name plays along: each letter knits a stitch and twangs a thread
+    const party = document.getElementById('partyInp');
+    if (party) party.addEventListener('input', () => {
+        boost = Math.min(1, boost + .25); done = Math.min(N, done + 1);
+        const n = Math.random() * 6 | 0, side = n < 3 ? -1 : 1;
+        pluck(n, bx + side * (R + 40 + Math.random() * 60), 16);
+    });
+    document.getElementById('sessSeg')?.addEventListener('click', () => { boost = .8; burst(bx, by); });
+    cv.heroState = () => ({ spin, spinV, myRows, row, done, bits: bits.length, amps: strings.map(s => Math.abs(s.amp)), held: strings.some(s => s.hold) });
+    sync();
 })();
 </script>
 </body>
