@@ -6095,8 +6095,12 @@ html[data-theme="dark"] .pf-icon-btn.prod-scan{color:#5eead4;}
 <script id="production-js">
 /* ══════════════════════════════════════════════════════════════
    PRODUCTION — from the ERP "Production Sheet In" PDF
-   The sheet's Total KG / RQ of a card is its production TILL TODAY, so a
-   newer scan REPLACES the card's figure (it is never added to the old one).
+   Sheet with a date on every row: one card + one date = ONE entry, and the card's
+   production is the sum of its dates. A date already saved is never added again.
+   A total saved earlier without dates is KEPT (base = everything up to its print date)
+   and only later dates are added to it.
+   Sheet without row dates: Total KG / RQ is production TILL TODAY and REPLACES the figure.
+   Cards that have no profile are not scanned.
    Production balance = produced − delivered (fabric made but not yet sent out;
    negative when more was delivered than the scanned production). Target balance
    (target − delivered) is not touched.
@@ -6233,15 +6237,25 @@ function _prodFlush() {
         const rec = prodMap[k];
         if (!rec) { delete _prodPend[k]; return; }
         const force = _prodPend[k] === 2, at = rec.at;
-        try {
+        const pick = cur => {
+            if (force || !cur) return rec;
+            if (rec.days) {                                   // dates saved on two phones are combined
+                const m = _prodWithBase(rec.base || _prodBaseOf(cur), cur.days || {}, rec.days);
+                const out = Object.assign({}, rec, { days: m.days, kg: m.kg, rq: m.rq, date: Math.max(cur.date || 0, rec.date || 0) });
+                if (m.base) out.base = m.base; else delete out.base;
+                return out;
+            }
             // a newer sheet already online (scanned on another phone) is never overwritten by an older one
+            return ((cur.date || 0) > (rec.date || 0) || ((cur.date || 0) === (rec.date || 0) && (cur.at || 0) > at)) ? undefined : rec;
+        };
+        try {
             _prodRef.child(_prodFbKey(k)).transaction(
-                cur => (!force && cur && ((cur.date || 0) > (rec.date || 0) || ((cur.date || 0) === (rec.date || 0) && (cur.at || 0) > at))) ? undefined : rec,
+                pick,
                 (err, done, snap) => {
                     if (err) return _prodSyncFailed(err);
                     if (!prodMap[k] || prodMap[k].at !== at) return;
                     delete _prodPend[k];
-                    const srv = !done && snap && snap.val();
+                    const srv = snap && snap.val();
                     if (srv) prodMap[k] = srv;
                     _prodSave(); if (srv) _prodRefresh();
                 }, false);
@@ -6261,11 +6275,86 @@ function _prodRefresh() {
 const _PROD_CARD_RE = /^[A-Z]{0,6}-?\d{2,8}(?:[-\/.]?[A-Z0-9]{1,4})?$/i;
 const _PROD_NUM_RE = /^-?\d+(?:\.\d+)?$/;
 
+const _PROD_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/* a date anywhere in the text → 'dYYYYMMDD' (day first, as the ERP prints it), or '' */
+function _prodDateKey(text) {
+    const s = String(text || '');
+    let m, d, mo, y;
+    if ((m = s.match(/(?<!\d)(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?!\d)/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if ((m = s.match(/(?<!\d)(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})(?!\d)/))) {
+        d = +m[1]; mo = +m[2]; y = +m[3];
+        if (mo > 12 && d <= 12) { const t = d; d = mo; mo = t; }
+    } else if ((m = s.match(/(?<!\d)(\d{1,2})[-\/. ]?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[-\/.,' ]{0,2}(\d{4}|\d{2})(?!\d)/i))) {
+        d = +m[1]; mo = _PROD_MONTHS.indexOf(m[2].toUpperCase()) + 1; y = +m[3];
+    } else return '';
+    if (y < 100) y += 2000;
+    const t = new Date(y, mo - 1, d);
+    if (y < 2015 || y > 2100 || t.getMonth() !== mo - 1 || t.getDate() !== d) return '';
+    return 'd' + y + String(mo).padStart(2, '0') + String(d).padStart(2, '0');
+}
+function _prodDayText(k) { return k.slice(7) + '/' + k.slice(5, 7); }
+function _prodSum(days) {
+    let kg = 0, rq = 0;
+    Object.keys(days).forEach(d => { kg += +days[d].kg || 0; rq += +days[d].rq || 0; });
+    return { kg: Math.round(kg * 100) / 100, rq };
+}
+/* per date the figure from the newer sheet (s = its print time) is kept */
+function _prodMergeDays(have, incoming) {
+    const days = Object.assign({}, have);
+    let add = 0, upd = 0, same = 0;
+    Object.keys(incoming).forEach(d => {
+        const n = incoming[d], h = days[d];
+        if (!h) { days[d] = n; add++; }
+        else if ((h.kg !== n.kg || h.rq !== n.rq) && (n.s || 0) >= (h.s || 0)) { days[d] = n; upd++; }
+        else same++;
+    });
+    return { days, add, upd, same };
+}
+function _prodDayOf(ts) {
+    const t = new Date(ts || Date.now());
+    return 'd' + t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0');
+}
+/* the undated total behind a record: everything produced up to the day that sheet was printed */
+function _prodBaseOf(o) {
+    if (!o) return null;
+    return o.base || (o.days ? null : { kg: +o.kg || 0, rq: +o.rq || 0, upto: _prodDayOf(o.date) });
+}
+/* old total + dated figures, never both for the same date. If the dates up to base.upto already
+   make up the whole old total, the sheet has the full history and the old total is dropped. */
+function _prodWithBase(base, have, incoming) {
+    let add = incoming, inBase = [];
+    if (base) {
+        const old = {}, later = {};
+        Object.keys(Object.assign({}, have, incoming)).forEach(d => { if (d <= base.upto) old[d] = incoming[d] || have[d]; });
+        if (_prodSum(old).kg >= base.kg - 0.5) base = null;
+        else {
+            Object.keys(incoming).forEach(d => { if (d > base.upto) later[d] = incoming[d]; else inBase.push(d); });
+            add = later;
+        }
+    }
+    const m = _prodMergeDays(have, add), t = _prodSum(m.days);
+    if (base) { t.kg = Math.round((t.kg + base.kg) * 100) / 100; t.rq += base.rq; }
+    return Object.assign(m, t, { base, inBase });
+}
+/* what saving a scanned card would do to the saved record; {skip} = nothing to save */
+function _prodPlan(c, o) {
+    if (c.days) {
+        const m = _prodWithBase(_prodBaseOf(o), (o && o.days) || {}, c.days);
+        if (o && !m.add && !m.upd) return { skip: 'same' };
+        return m;
+    }
+    const dated = o && (o.days || o.base);
+    if (o && (o.date || 0) > c.date) return { skip: 'older' };
+    if (o && !dated && o.kg === c.kg && o.rq === c.rq) return { skip: 'same' };
+    if (o && c.partial && (c.kg < o.kg - 0.005 || c.rq < o.rq)) return { skip: 'partial' };
+    return { kg: c.kg, rq: c.rq };
+}
+
 /* pages: [[{s, x, y, w}]] — y grows upwards. Works from the column headings, so wider,
    narrower or extra pages do not matter. */
 function prodParsePages(pages) {
     if (!pages.some(p => p.length)) throw new Error('This PDF has no text in it (it is a photo or a scan). Export the Production Sheet from the ERP as PDF.');
-    let cols = null, grand = null, printedTs = 0, printed = '';
+    let cols = null, grand = null, grandLines = 0, printedTs = 0, printed = '';
     const rows = [], missed = [], badFilters = [];
 
     const lineText = (items) => {
@@ -6318,6 +6407,8 @@ function prodParsePages(pages) {
                     nums, gap: isFinite(gap) ? gap : 24,
                     totKg: nums.filter(n => n.t === 'kg').pop(), totRq: nums.filter(n => n.t === 'rq').pop()
                 };
+                const dh = row.find(t => /date/i.test(t.s));
+                cols.dateC = dh ? dh.x + dh.w / 2 : null;
                 bodyTop = Math.min(cardHdr.y, kgs[0].y) - 3;
                 if (pi === 0) {
                     lineText(items.filter(t => t.y > cardHdr.y + 9)).forEach(line => {
@@ -6346,7 +6437,8 @@ function prodParsePages(pages) {
         });
         lines.sort((a, b) => b.y - a.y);
 
-        const cardItems = body.filter(t => { const c = t.x + t.w / 2; return c > cols.cardL - 1 && c < cols.cardR + 1; });
+        const cardItems = body.filter(t => { const c = t.x + t.w / 2; return c > cols.cardL - 1 && c < cols.cardR + 1 && !_prodDateKey(t.s); });
+        const footY = body.filter(t => /printed/i.test(t.s)).map(t => t.y);   // the print date is not a row date
         const used = new Set();
         lines.forEach((l, i) => {
             if (l.kg === null) return;
@@ -6358,9 +6450,19 @@ function prodParsePages(pages) {
                 const one = here.filter(t => _PROD_CARD_RE.test(t.s.replace(/\s+/g, ''))).sort((a, b) => Math.abs(a.y - l.y) - Math.abs(b.y - l.y))[0];
                 name = one ? one.s.replace(/\s+/g, '') : ''; taken = one ? [one] : [];
             }
-            if (!name) { grand = { kg: l.kg, rq: l.rq }; return; }          // the grand-total line has no card
+            if (!name) {                                                    // total lines have no card
+                grandLines++;
+                if (!grand || l.kg > grand.kg) grand = { kg: l.kg, rq: l.rq };
+                return;
+            }
             taken.forEach(t => used.add(t));
-            rows.push({ card: name.toUpperCase(), kg: l.kg, rq: l.rq || 0 });
+            const band = body.filter(t => t.y <= up && t.y > down && !footY.some(y => Math.abs(y - t.y) <= 4));
+            const off = t => Math.abs(t.y - l.y) * 10 + (cols.dateC === null ? 0 : Math.abs(t.x + t.w / 2 - cols.dateC) / 10);
+            const hit = band.filter(t => _prodDateKey(t.s)).sort((a, b) => off(a) - off(b))[0];
+            const day = hit ? _prodDateKey(hit.s) : (lineText(band).map(_prodDateKey).find(Boolean) || '');
+            // the printed row without its serial number — used to spot the same entry printed twice
+            const sig = lineText(band.filter(t => Math.abs(t.y - l.y) <= 6 && !(t.x + t.w / 2 < cols.cardL && /^\d{1,4}\.?$/.test(t.s)))).join('').replace(/\s+/g, '');
+            rows.push({ card: name.toUpperCase(), kg: l.kg, rq: l.rq || 0, day, sig });
         });
         cardItems.forEach(t => { const n = t.s.replace(/\s+/g, ''); if (!used.has(t) && /^[A-Z]{1,6}-?\d{3,8}$/i.test(n)) missed.push(n.toUpperCase()); });
     });
@@ -6368,18 +6470,37 @@ function prodParsePages(pages) {
     if (!cols) throw new Error('This does not look like a Production Sheet — no "Card", "KG" and "RQ" column headings found.');
     if (!rows.length) throw new Error('No card totals found in this sheet.');
 
-    const by = new Map();
+    const nDated = rows.filter(r => r.day).length, dated = nDated > 0 && nDated * 2 >= rows.length;
+    const by = new Map(), noDate = [], twice = new Map();
+    let dupes = 0;
     rows.forEach(r => {
-        const k = prodKeyOf(r.card), o = by.get(k);
-        if (o) { o.kg = Math.round((o.kg + r.kg) * 100) / 100; o.rq += r.rq; o.lines++; }
-        else by.set(k, { k, card: r.card, kg: r.kg, rq: r.rq, lines: 1 });
+        const k = prodKeyOf(r.card);
+        if (dated && !r.day) { noDate.push(r.card); return; }
+        let o = by.get(k);
+        if (!o) by.set(k, o = { k, card: r.card, kg: 0, rq: 0, lines: 0, days: dated ? {} : null, seen: new Set() });
+        if (dated) {
+            const id = [r.day, r.kg, r.rq, r.sig].join('|');
+            if (o.seen.has(id)) { dupes++; return; }
+            o.seen.add(id);
+            const e = o.days[r.day];
+            if (e) {
+                e.kg = Math.round((e.kg + r.kg) * 100) / 100; e.rq += r.rq;
+                twice.set(k + r.day, r.card + ' (' + _prodDayText(r.day) + ')');
+            } else o.days[r.day] = { kg: r.kg, rq: r.rq };
+        } else o.lines++;
+        o.kg = Math.round((o.kg + r.kg) * 100) / 100; o.rq += r.rq;
     });
+    by.forEach(o => delete o.seen);
     const warnings = [];
     const sumKg = rows.reduce((a, r) => a + r.kg, 0), sumRq = rows.reduce((a, r) => a + r.rq, 0);
-    if (grand && (Math.abs(sumKg - grand.kg) > 1 + rows.length * 0.5 || (grand.rq !== null && sumRq !== grand.rq)))
-        warnings.push('The sheet\'s grand total is ' + _pKg(grand.kg) + ' kg / ' + grand.rq + ' rl, but the cards read add up to ' + _pKg(sumKg) + ' kg / ' + sumRq + ' rl. Check the figures below against the sheet.');
+    if (grand && (Math.abs(sumKg - grand.kg) > 1 + rows.length * 0.5 || (grand.rq !== null && sumRq !== grand.rq))
+        && (grandLines === 1 || grand.kg > sumKg))          // several total lines = per-date subtotals
+        warnings.push('The sheet\'s grand total is ' + _pKg(grand.kg) + ' kg / ' + grand.rq + ' rl, but the rows read add up to ' + _pKg(sumKg) + ' kg / ' + sumRq + ' rl. Check the figures below against the sheet.');
     if (missed.length) warnings.push('No total could be read for: ' + [...new Set(missed)].join(', '));
-    badFilters.forEach(f => warnings.push('This sheet was filtered by ' + f.name + ' = ' + f.value + ', so its totals may not be the full production till today.'));
+    if (noDate.length) warnings.push('No date could be read on some rows, so they are not counted: ' + [...new Set(noDate)].join(', '));
+    if (dupes) warnings.push(dupes + ' repeated row' + (dupes !== 1 ? 's' : '') + ' (same card, date and figures) counted once.');
+    if (twice.size) warnings.push('Different rows of one card on one date were added into that day\'s single entry: ' + [...twice.values()].join(', '));
+    badFilters.filter(f => !(dated && /^date$/i.test(f.name))).forEach(f => warnings.push('This sheet was filtered by ' + f.name + ' = ' + f.value + ', so its figures may not be complete.'));
     return { cards: [...by.values()], grand, printedTs, printed, filters: badFilters, warnings };
 }
 
@@ -6419,11 +6540,18 @@ async function prodHandleFiles(files) {
             sheets.push(r.printed || f.name);
             if (!r.printedTs) warnings.push((files.length > 1 ? f.name + ': ' : '') + 'No “Printed on” date found, so this is treated as the newest sheet.');
             r.warnings.forEach(w => warnings.push((files.length > 1 ? f.name + ': ' : '') + w));
-            const dated = r.filters.some(x => /^date$/i.test(x.name));
+            const partial = r.filters.length > 0;
             r.cards.forEach(c => {
-                const rec = Object.assign({}, c, { date, printed: r.printed, dated, filtered: r.filters.length > 0 });
-                const o = merged.get(c.k);                              // same card in two files: the newer sheet counts
-                if (!o || date >= o.date) merged.set(c.k, rec);
+                const days = c.days && {};
+                if (days) Object.keys(c.days).forEach(d => { days[d] = { kg: c.days[d].kg, rq: c.days[d].rq, s: date }; });
+                const rec = Object.assign({}, c, { days, date, printed: r.printed, partial });
+                const o = merged.get(c.k);
+                if (!o) merged.set(c.k, rec);
+                else if (days && o.days) {                               // two files: each date once
+                    o.days = _prodMergeDays(o.days, days).days;
+                    Object.assign(o, _prodSum(o.days));
+                    if (date > o.date) { o.date = date; o.printed = r.printed; }
+                } else if (days || (!o.days && date >= o.date)) merged.set(c.k, rec);
             });
         } catch (e) {
             console.warn('production sheet', e);
@@ -6433,37 +6561,51 @@ async function prodHandleFiles(files) {
     showToast(merged.size ? '✓ ' + merged.size + ' card' + (merged.size !== 1 ? 's' : '') + ' read' : '⚠ Nothing could be read', 2200);
     _prodShowPreview([...merged.values()], warnings, sheets);
 }
-function _prodShowPreview(cards, warnings, sheets) {
+function _prodShowPreview(scanned, warnings, sheets) {
     prodClosePreview();
     const profCount = new Map();
     profiles.forEach(p => { const k = prodKeyOf(p.cardName); profCount.set(k, (profCount.get(k) || 0) + 1); });
-    cards.sort((a, b) => a.card.localeCompare(b.card, undefined, { numeric: true }));
-    cards.forEach(c => {
-        const o = prodMap[c.k], flags = [];
-        c.older = !!(o && o.date > c.date);
-        const lower = !!(o && (c.kg < o.kg - 0.005 || c.rq < o.rq));
-        if (c.older) flags.push('Older than the sheet already saved (' + (o.printed || '') + ')');
-        else if (lower) flags.push('Lower than the saved total');
-        if (c.dated) flags.push('Sheet is filtered by date');
-        if (!profCount.has(c.k)) flags.push('No profile with this card number yet');
-        else if (profCount.get(c.k) > 1) flags.push(profCount.get(c.k) + ' profiles use this card number');
-        c.flags = flags;
-        c.on = !(c.older || c.dated || (lower && c.filtered));
+    scanned.sort((a, b) => a.card.localeCompare(b.card, undefined, { numeric: true }));
+    const out = { noProfile: [], same: [], older: [], partial: [] }, cards = [];
+    scanned.forEach(c => {
+        if (!profCount.has(c.k)) { out.noProfile.push(c.card); return; }
+        const o = prodMap[c.k], plan = _prodPlan(c, o), flags = [];
+        if (plan.skip) { out[plan.skip].push(c.card); return; }
+        if (o && (plan.kg < o.kg - 0.005 || plan.rq < o.rq)) flags.push('Lower than the saved total');
+        if (plan.inBase && plan.inBase.length)
+            flags.push(plan.inBase.sort().map(_prodDayText).join(', ') + ' not added — already in the old total');
+        if (profCount.get(c.k) > 1) flags.push(profCount.get(c.k) + ' profiles use this card number');
+        cards.push({ k: c.k, card: c.card, kg: plan.kg, rq: plan.rq, src: c, plan, flags, on: true });
     });
     _prodPreview = cards;
+    const notes = [];
+    const note = (list, text) => { if (list.length) notes.push(list.length + ' card' + (list.length !== 1 ? 's' : '') + ' ' + text + ': ' + list.join(', ')); };
+    note(out.noProfile, 'removed (no profile)');
+    note(out.same, 'left out (already in the saved total, not added twice)');
+    note(out.older, 'left out (a newer sheet is already saved)');
+    note(out.partial, 'left out (filtered sheet, lower than the saved total)');
     const ov = document.createElement('div'); ov.className = 'prod-ov'; ov.id = 'prodOv';
     const totKg = cards.reduce((a, c) => a + c.kg, 0), totRq = cards.reduce((a, c) => a + c.rq, 0);
+    const anyDated = cards.some(c => c.src.days);
     ov.innerHTML = '<div class="prod-sheet" role="dialog" aria-label="Production sheet">'
         + '<h3>🏭 Production sheet</h3>'
         + '<div class="ps-sub">' + (cards.length ? cards.length + ' card' + (cards.length !== 1 ? 's' : '') + ' · ' + _pKg(totKg) + ' kg · ' + totRq + ' rl' + (sheets.length ? ' · printed ' + _esc(sheets.join(', ')) : '')
-            + '<br>These are totals till today. Saving replaces each card\'s old figure.' : 'Nothing to save.') + '</div>'
-        + warnings.map(w => '<div class="ps-warn">⚠ ' + _esc(w) + '</div>').join('')
+            + '<br>' + (anyDated ? 'Production is added up date by date. One entry per card per date.' : 'These are totals till today. Saving replaces each card\'s old figure.') : 'Nothing new to save.') + '</div>'
+        + warnings.concat(notes).map(w => '<div class="ps-warn">⚠ ' + _esc(w) + '</div>').join('')
         + '<div class="ps-list">' + cards.map((c, i) => {
-            const o = prodMap[c.k];
+            const o = prodMap[c.k], n = c.src, pl = c.plan;
             const dk = o ? Math.round((c.kg - o.kg) * 100) / 100 : 0, dr = o ? c.rq - o.rq : 0;
             const was = !o ? 'First scan' : (!dk && !dr) ? 'No change' : 'Was ' + _pKg(o.kg) + ' kg · ' + o.rq + ' rl  (' + (dk >= 0 ? '+' : '') + _pKg(dk) + ' kg, ' + (dr >= 0 ? '+' : '') + dr + ' rl)';
-            return '<label class="ps-row"><input type="checkbox" data-i="' + i + '"' + (c.on ? ' checked' : '') + ' onchange="_prodTick(this)">'
-                + '<span class="ps-mid"><span class="ps-card">' + _esc(c.card) + '</span><span class="ps-was" style="display:block">' + was + (c.lines > 1 ? ' · ' + c.lines + ' lines added' : '') + '</span>'
+            let dates = '';
+            if (n.days) {
+                const ks = Object.keys(n.days).sort();
+                dates = (ks.length === 1 ? _prodDayText(ks[0]) : ks.length + ' dates, ' + _prodDayText(ks[0]) + ' – ' + _prodDayText(ks[ks.length - 1]))
+                    + ' · ' + pl.add + ' new' + (pl.upd ? ' · ' + pl.upd + ' updated' : '') + (pl.same ? ' · ' + pl.same + ' already saved' : '')
+                    + (pl.base ? ' · old total ' + _pKg(pl.base.kg) + ' kg (till ' + _prodDayText(pl.base.upto) + ') kept' : '');
+            }
+            return '<label class="ps-row"><input type="checkbox" data-i="' + i + '" checked onchange="_prodTick(this)">'
+                + '<span class="ps-mid"><span class="ps-card">' + _esc(c.card) + '</span><span class="ps-was" style="display:block">' + was + (n.lines > 1 ? ' · ' + n.lines + ' lines added' : '') + '</span>'
+                + (dates ? '<span class="ps-was" style="display:block">' + dates + '</span>' : '')
                 + c.flags.map(f => '<span class="ps-flag">⚠ ' + _esc(f) + '</span>').join('') + '</span>'
                 + '<span class="ps-new">' + _pKg(c.kg) + ' kg<span>' + c.rq + ' rl</span></span></label>';
         }).join('') + '</div>'
@@ -6490,11 +6632,15 @@ function prodConfirm() {
 function prodStore(list) {
     const now = Date.now();
     list.forEach(c => {
-        const o = prodMap[c.k];
-        const rec = { k: c.k, card: c.card, kg: c.kg, rq: c.rq, date: c.date, printed: c.printed || '', at: now };
+        const o = prodMap[c.k], n = c.src, plan = _prodPlan(n, o);   // checked again: another phone may have saved meanwhile
+        if (plan.skip) return;
+        const newer = !o || n.date >= (o.date || 0);
+        const rec = { k: c.k, card: c.card, kg: plan.kg, rq: plan.rq, date: newer ? n.date : o.date, printed: (newer ? n.printed : o.printed) || '', at: now };
+        if (plan.days) rec.days = plan.days;
+        if (plan.base) rec.base = plan.base;
         if (o) { rec.prevKg = o.kg; rec.prevRq = o.rq; }
         prodMap[c.k] = rec;
-        _prodPend[c.k] = c.older ? 2 : 1;       // ticking an older sheet on purpose overrides the newer one
+        _prodPend[c.k] = 1;
     });
     _prodSave(); _prodFlush(); _prodRefresh();
 }
