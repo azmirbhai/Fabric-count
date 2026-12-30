@@ -7102,6 +7102,38 @@ let _profPushInFlight = false, _profPushQueued = false;
 // holds RIGHT NOW (server records are kept, newer edit wins, tombstones respected),
 // so no push can ever drop another device's cards; (2) _healProfilesIfNeeded()
 // below re-sends any card this device has that the server is missing.
+/* Send only the cards that changed. Closing one card used to upload every card profile again.
+   _profSrv holds where each card sits online and its stamp, read before any merge touches the objects. */
+let _profSrv = null;
+function _noteProfSrv(raw) {
+    _profSrv = null;
+    if (!raw || typeof raw !== 'object') return;
+    const m = new Map();
+    for (const key of Object.keys(raw)) {
+        const p = raw[key]; if (!p) continue;
+        if (p.id == null || m.has(String(p.id))) return;     // odd list → full merge
+        m.set(String(p.id), { key, at: p.updatedAt || 0 });
+    }
+    _profSrv = m;
+}
+function _planProfDelta() {
+    if (!_profSrv) return null;
+    const dead = _getDeletedProfIds(), out = [];
+    for (const id of _profSrv.keys()) if (dead.has(id)) return null;     // a deleted card must leave the online list
+    for (const p of profiles) {
+        if (!p || dead.has(String(p.id))) continue;
+        const s = _profSrv.get(String(p.id));
+        if (!s) return null;                                              // new card → full merge
+        if ((p.updatedAt || 0) > s.at) out.push({ id: String(p.id), s, copy: JSON.parse(JSON.stringify(p)) });
+    }
+    return out.length > 20 ? null : out;
+}
+async function _sendProfDelta(plan) {
+    const done = await Promise.all(plan.map(o => profileRef.child(o.s.key).transaction(
+        cur => (cur && String(cur.id) === o.id && (cur.updatedAt || 0) <= o.copy.updatedAt) ? o.copy : undefined, undefined, false)
+        .then(r => { if (r.committed) o.s.at = o.copy.updatedAt; return r.committed; })));
+    return done.every(Boolean);                                           // anything refused → full merge
+}
 function _syncProfiles() {
     try { _noteRemovedNames(); } catch (e) { console.warn(e); }
     _stampChangedProfiles();
@@ -7124,7 +7156,7 @@ function _syncProfiles() {
         if (_profPushQueued) { _profPushQueued = false; _syncProfiles(); }
     };
     try {
-        profileRef.transaction(current => {
+        const full = () => profileRef.transaction(current => {
             const server = Array.isArray(current) ? current.filter(Boolean)
                          : (current && typeof current === 'object') ? Object.values(current).filter(Boolean)
                          : [];
@@ -7132,7 +7164,9 @@ function _syncProfiles() {
             // JSON round-trip drops undefined/NaN so Firebase can never reject the write
             // (a rejected/throwing write used to leave _profPushInFlight stuck forever).
             return JSON.parse(JSON.stringify(merged));
-        }, undefined, false)
+        }, undefined, false);
+        const plan = _planProfDelta();
+        (plan ? _sendProfDelta(plan).then(ok => ok || full(), () => full()) : full())
         .then(() => { if (!_profPushQueued) { _profPending = false; localStorage.setItem(PEND_PROF_KEY, '0'); } })
         .catch(e => console.error('Profile sync failed, will retry when back online:', e))
         .finally(_finish);
@@ -8421,6 +8455,7 @@ function _applyProfileSnap(snap) {
     if (firstLoad) setTimeout(() => { try { _gomezKick(); } catch (e) {} }, 2500);   // Drive inbox waits for profiles to be loaded
     setTimeout(() => { try { _gomezScheduleFix(1000); } catch (e) {} }, 3000);          // …and so does completing bare card names (3190 -> AT3190)
     const raw = snap.val();
+    _noteProfSrv(raw);
     // Firebase returns an object (not an array) when some indexes are missing, and
     // can contain null holes -- accept both shapes instead of silently ignoring them.
     const p = Array.isArray(raw) ? raw.filter(Boolean)
@@ -14065,12 +14100,8 @@ function toggleProfileClosed(id) {
         p.closed      = false;
         p.closeReason = '';
         p.reopenedAt  = Date.now();      // restarts the auto-close clock
-        _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
-        _markStatsCacheDirty();
-        renderProfiles();
-        renderSummaryPicker();
         showToast('🔓 Card reopened');
+        _afterCardToggle();
     } else {
         // Close — open reason modal
         const del    = getLifetimeDelivery(p.party, p.cardName);
@@ -14183,6 +14214,16 @@ function toggleCrSettled() {
     }
 }
 
+/* let the popup/toast paint first; _syncProfiles() stores on the phone and uploads */
+function _afterCardToggle() {
+    _markStatsCacheDirty();
+    setTimeout(() => {
+        _syncProfiles();
+        const a = document.querySelector('.screen.active');
+        if (a) _renderScreenContent(a.id);
+    }, 30);
+}
+
 function confirmCloseCard() {
     const p = profiles.find(x => x.id == _closeReasonProfileId);
     if (!p) return;
@@ -14194,12 +14235,8 @@ function confirmCloseCard() {
         p.balSettledAmt  = amt;
         p.balSettledDate = new Date().toLocaleDateString('en-GB');
     }
-    _syncProfiles();
-    localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
-    _markStatsCacheDirty();
     document.getElementById('closeReasonModal').classList.remove('open');
-    renderProfiles();
-    renderSummaryPicker();
+    _afterCardToggle();
     const extras = [
         p.closeReason ? '"' + p.closeReason + '"' : '',
         _crSettledChecked ? '✅ Settled ' + (p.balSettledAmt||0).toFixed(2) + ' kg' : ''
