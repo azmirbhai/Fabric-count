@@ -6079,6 +6079,19 @@ html[data-theme="dark"] .prod-mini:not(.over){color:#5eead4;}
 .prod-panel .pp-nums b{display:block;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;}
 .prod-panel .pp-nums span{font-size:10.5px;opacity:.8;font-weight:600;}
 .prod-panel .pp-nums .neg b{color:#fecaca;}
+.pl-days>span.pl-edit{display:block!important;margin-top:6px;padding:8px;text-align:center;border:1px solid currentColor;border-radius:9px;font-weight:800;cursor:pointer;}
+.prod-sheet .pe-row{display:flex;gap:8px;align-items:center;padding:7px 0;}
+.prod-sheet .pe-row b{flex:1.3;font-size:13px;}
+.prod-sheet .pe-row input{flex:1;min-width:0;width:100%;margin:0;padding:8px;font-size:14px;}
+.prod-sheet .pe-row .pe-date{flex:1.3;}
+.prod-panel .pp-hist{margin-top:10px;border-top:1px solid rgba(255,255,255,.18);text-align:left;}
+.prod-panel .pp-hist h4{margin:10px 0 2px;font-size:12px;font-weight:800;}
+.prod-panel .pp-months{max-height:240px;overflow-y:auto;}
+.prod-panel .pp-row{display:grid;grid-template-columns:1fr auto 62px;gap:8px;padding:6px 0;font-size:12px;border-bottom:1px solid rgba(255,255,255,.12);font-variant-numeric:tabular-nums;}
+.prod-panel .pp-row em{font-style:normal;text-align:right;opacity:.8;}
+.prod-panel summary.pp-row{cursor:pointer;list-style:none;font-weight:800;}
+.prod-panel summary::-webkit-details-marker{display:none;}
+.prod-panel details>div.pp-row{padding-left:12px;}
 .prod-panel .pp-foot{margin-top:9px;font-size:11px;opacity:.82;font-weight:600;line-height:1.45;}
 .pf-icon-btn.prod-scan{color:#0f766e;}
 #profResetBtn{margin-top:6px;padding:6px 10px;border-radius:9px;}
@@ -6174,15 +6187,16 @@ function prodStat(p) {
 function prodAgg(list) {
     const keys = new Set();
     (list || []).forEach(p => { if (p) keys.add(prodKeyOf(p.cardName)); });
-    let scanned = 0, kg = 0, rq = 0, done = 0, doneRl = 0;
+    let scanned = 0, kg = 0, rq = 0, done = 0, bal = 0, left = 0;
     const found = [];
     keys.forEach(k => {
         const r = prodMap[k]; if (!r) return;
-        scanned++; found.push(k); kg += +r.kg || 0; rq += +r.rq || 0; done += prodDelivered(k); doneRl += prodDeliveredRolls(k);
+        scanned++; found.push(k); kg += +r.kg || 0; rq += +r.rq || 0; done += prodDelivered(k);
+        bal += Math.max(0, (+r.kg || 0) - prodDelivered(k)); left += Math.max(0, (+r.rq || 0) - prodDeliveredRolls(k));
     });
     if (!scanned) return null;
     const c = v => Math.round(v * 100) / 100;
-    return { cards: keys.size, scanned, kg: c(kg), rq, done: c(done), bal: c(kg - done), left: rq - doneRl, keys: found };
+    return { cards: keys.size, scanned, kg: c(kg), rq, done: c(done), bal: c(bal), left, keys: found };
 }
 /* Every production line: tap for the date-wise list (not on the Entry tab), with remaining rolls */
 const _prodDaysOpen = new Set();
@@ -6203,13 +6217,16 @@ function _prodDaysHtml(pk) {
             x.kg += +days[d].kg || 0; x.rq += +days[d].rq || 0;
         });
     });
-    return '<span class="pl-days">' + Object.keys(sum).sort().reverse().map(d =>
-        '<span><span>' + d.slice(7) + '/' + d.slice(5, 7) + '/' + d.slice(1, 5) + '</span><b>' + _pKg(sum[d].kg) + ' kg</b><em>' + sum[d].rq + ' rl</em></span>').join('') + '</span>';
+    return '<span class="pl-days">' + Object.keys(sum).filter(d => sum[d].kg || sum[d].rq).sort().reverse().map(d =>
+        '<span><span>' + d.slice(7) + '/' + d.slice(5, 7) + '/' + d.slice(1, 5) + '</span><b>' + _pKg(sum[d].kg) + ' kg</b><em>' + sum[d].rq + ' rl</em></span>').join('')
+        + (pk.includes('|') ? '' : '<span class="pl-edit" role="button" data-ed="' + _esc(pk).replace(/"/g, '&quot;') + '">✎ Edit production</span>') + '</span>';
 }
 document.addEventListener('click', e => {
     const el = e.target.closest && e.target.closest('[data-pk]');
     if (!el || el.closest(PROD_NO_TAP) || el.closest('.sel-mode')) return;
     e.stopPropagation(); e.preventDefault();                  // do not also open / tick the card underneath
+    const ed = e.target.closest('.pl-edit');
+    if (ed) return prodEdit(ed.getAttribute('data-ed'));
     const k = el.getAttribute('data-pk'), old = el.querySelector('.pl-days');
     if (old) { old.remove(); el.classList.remove('open'); _prodDaysOpen.delete(k); return; }
     el.insertAdjacentHTML('beforeend', _prodDaysHtml(k));
@@ -6230,6 +6247,7 @@ function prodLineHtml(p, showMissing) {
         const r = s.rec;
         if (showMissing && r.prevKg !== undefined && (r.kg !== r.prevKg || r.rq !== r.prevRq))
             note = 'Last scan: ' + _pSigned(r.kg - r.prevKg) + ' kg · ' + _pSigned(r.rq - r.prevRq) + ' rl';
+        if (showMissing && r.ed) note = 'Edited by hand';
         return _prodLineOf(s, note, [s.key]);
     }
     return showMissing && prodHasData() ? '<div class="prod-line none"><span>🏭 Production not scanned for this card</span></div>' : '';
@@ -6651,34 +6669,128 @@ function prodStore(list) {
     _prodSave(); _prodFlush(); _prodRefresh();
 }
 
+/* ── edit saved production by hand ── */
+function _prodFull(d) { return d.slice(7) + '/' + d.slice(5, 7) + '/' + d.slice(1, 5); }
+function prodEdit(k) {
+    const r = prodMap[k]; if (!r) return;
+    prodClosePreview();
+    const inp = (c, v, step, ph) => '<input class="' + c + '" type="number" min="0" step="' + step + '" inputmode="decimal" placeholder="' + ph + '" aria-label="' + ph + '" value="' + v + '">';
+    const row = (d, head, v) => '<div class="pe-row" data-d="' + d + '">' + head + inp('pe-kg', v ? v.kg : '', 'any', 'kg') + inp('pe-rq', v ? v.rq : '', '1', 'rolls') + '</div>';
+    const days = r.days || {};
+    const ov = document.createElement('div'); ov.className = 'prod-ov'; ov.id = 'prodOv';
+    ov.innerHTML = '<div class="prod-sheet" role="dialog" aria-label="Edit production"><h3>✎ ' + _esc(r.card) + '</h3>'
+        + '<div class="ps-sub">kg and rolls for each date. Put 0 to remove a date.</div><div class="ps-list">'
+        + Object.keys(days).filter(d => days[d].kg || days[d].rq).sort().reverse().map(d => row(d, '<b>' + _prodFull(d) + '</b>', days[d])).join('')
+        + '<div class="ps-sub">Add a date</div>' + row('', '<input class="pe-date" type="date" aria-label="New date">') + '</div>'
+        + '<div class="ps-btns"><button type="button" onclick="prodClosePreview()">Cancel</button><button type="button" class="go">Save changes</button></div></div>';
+    ov.querySelector('.go').onclick = () => prodEditSave(k);
+    document.body.appendChild(ov);
+}
+function prodEditSave(k) {
+    const o = prodMap[k], ov = document.getElementById('prodOv'); if (!o || !ov) return;
+    if (ov.querySelector('input:invalid')) return showToast('⚠ Use positive numbers, whole rolls');
+    const days = Object.assign({}, o.days), now = Date.now(); let n = 0;
+    for (const el of ov.querySelectorAll('.pe-row')) {
+        const a = el.querySelector('.pe-kg').value, b = el.querySelector('.pe-rq').value;
+        let d = el.dataset.d;
+        if (!d) {
+            const v = el.querySelector('.pe-date').value;
+            if (!a && !b) continue;
+            if (!v) return showToast('⚠ Pick the new date');
+            d = 'd' + v.replace(/-/g, '');
+            if (days[d] && (days[d].kg || days[d].rq)) return showToast('⚠ That date is already listed');
+        }
+        const kg = +a || 0, rq = +b || 0, h = days[d];
+        if (h && h.kg === kg && h.rq === rq) continue;
+        days[d] = { kg, rq, s: now }; n++;       // stamped now: an older sheet cannot overwrite it
+    }
+    prodClosePreview();
+    if (!n) return;
+    const rec = Object.assign({}, o, _prodSum(days), { days, at: now, ed: now });
+    delete rec.prevKg; delete rec.prevRq;
+    prodMap[k] = rec; _prodPend[k] = 1;
+    _prodSave(); _prodFlush(); _prodRefresh();
+    showToast('✓ Production updated');
+}
+
 /* ── Profiles: total production till today (closed until tapped) ── */
 let _prodOpen = false;
 function prodTogglePanel() { _prodOpen = !_prodOpen; renderProdPanel(); }
-function renderProdPanel() {
+let _prodView = null;   // what the Profiles search and filters are showing
+const _ppOpen = new Set();   // months opened in the history
+function _ppShort(v) { const a = Math.abs(v); return a >= 999950 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (v / 1e3).toFixed(1) + 'K' : Math.round(v).toLocaleString('en-US'); }
+function _ppTs(d) { return new Date(+d.slice(1, 5), d.slice(5, 7) - 1, +d.slice(7)).getTime(); }
+function _ppDays(recs) {
+    const out = {};
+    recs.forEach(r => Object.keys(r.days || {}).forEach(d => {
+        const x = out[d] || (out[d] = { kg: 0, rq: 0 });
+        x.kg += +r.days[d].kg || 0; x.rq += +r.days[d].rq || 0;
+    }));
+    return out;
+}
+function renderProdPanel(list, preDate, bounds) {
+    if (list) _prodView = { list, preDate, bounds };
     const sum = document.getElementById('pfSummary'); if (!sum) return;
     let el = document.getElementById('prodPanel');
     if (!el) { el = document.createElement('div'); el.id = 'prodPanel'; sum.parentNode.insertBefore(el, sum); }
-    const all = Object.keys(prodMap).map(k => prodMap[k]);
+    let all = Object.keys(prodMap).map(k => prodMap[k]);
     if (!all.length) { el.className = ''; el.innerHTML = ''; return; }
-    const kg = all.reduce((a, r) => a + (+r.kg || 0), 0), rq = all.reduce((a, r) => a + (+r.rq || 0), 0);
-    const n0 = v => Math.round(v).toLocaleString('en-US');
+    const v = _prodView;
+    // no search or filter → everything produced till today, closed cards included
+    const filt = !!v && v.list.length !== profiles.length;
+    if (filt) {
+        const keys = new Set(v.list.map(p => prodKeyOf(p.cardName)));
+        all = all.filter(r => keys.has(r.k));
+    }
+    const n0 = x => Math.round(x).toLocaleString('en-US');
+    const kg = all.reduce((a, r) => a + (+r.kg || 0), 0), days = _ppDays(all);
+    const dates = Object.keys(days).filter(d => days[d].kg || days[d].rq).sort().reverse();
     el.className = 'prod-panel' + (_prodOpen ? ' open' : '');
     let body = '';
     if (_prodOpen) {
-        const done = all.reduce((a, r) => a + prodDelivered(r.k), 0), bal = kg - done;
-        const lastAt = all.reduce((a, r) => Math.max(a, r.at || 0), 0);
-        const last = all.filter(r => r.at === lastAt);
+        let rq = 0, done = 0, bal = 0, left = 0;
+        all.forEach(r => {
+            const d = prodDelivered(r.k);
+            rq += +r.rq || 0; done += d;
+            bal += Math.max(0, (+r.kg || 0) - d);                       // over-delivered cards are not subtracted
+            left += Math.max(0, (+r.rq || 0) - prodDeliveredRolls(r.k));
+        });
+        const cell = (x, label) => '<div><b>' + x + '</b><span>' + label + '</span></div>';
+        const row = (label, x, tag, attr) => '<' + (tag || 'div') + ' class="pp-row"' + (attr || '') + '><span>' + label + '</span><b>' + n0(x.kg) + ' kg</b><em>' + n0(x.rq) + ' rl</em></' + (tag || 'div') + '>';
+        const total = ds => ds.reduce((a, d) => ({ kg: a.kg + days[d].kg, rq: a.rq + days[d].rq }), { kg: 0, rq: 0 });
+        const now = new Date();
+        const lastN = n => { const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n + 1).getTime(); return total(dates.filter(d => _ppTs(d) >= from)); };
+        const months = [...new Set(dates.map(d => d.slice(1, 7)))];
+        const history = !dates.length ? '' : '<div class="pp-hist">'
+            + row('Latest day ' + _prodFull(dates[0]), days[dates[0]]) + row('Last 7 days', lastN(7)) + row('Last 30 days', lastN(30))
+            + '<h4>Production history</h4><div class="pp-months">' + months.map(m => {
+                const ds = dates.filter(d => d.slice(1, 7) === m), name = _PROD_MONTHS[m.slice(4) - 1];
+                return '<details' + (_ppOpen.has(m) ? ' open' : '') + ' ontoggle="this.open?_ppOpen.add(\'' + m + '\'):_ppOpen.delete(\'' + m + '\')">'
+                    + row(name[0] + name.slice(1).toLowerCase() + ' ' + m.slice(0, 4) + ' ▾', total(ds), 'summary')
+                    + ds.map(d => row(_prodFull(d), days[d])).join('') + '</details>';
+            }).join('') + '</div></div>';
+        let period = '';
+        if (v && v.bounds) {
+            const pd = _ppDays([...new Set(v.preDate.map(p => prodKeyOf(p.cardName)))].map(k => prodMap[k] || {}));
+            const t = Object.keys(pd).filter(d => fcrTsIn(v.bounds, _ppTs(d))).reduce((a, d) => ({ kg: a.kg + pd[d].kg, rq: a.rq + pd[d].rq }), { kg: 0, rq: 0 });
+            period = 'Produced on the selected dates: <b>' + n0(t.kg) + ' kg · ' + n0(t.rq) + ' rl</b><br>';
+        }
+        const lastAt = all.reduce((a, r) => r.ed ? a : Math.max(a, r.at || 0), 0);
+        const last = all.filter(r => !r.ed && r.at === lastAt);
         const lastAdd = last.reduce((a, r) => a + (r.prevKg !== undefined ? r.kg - r.prevKg : 0), 0);
         const lastRl = last.reduce((a, r) => a + (r.prevRq !== undefined ? r.rq - r.prevRq : 0), 0);
         const newest = all.reduce((a, r) => (!a || (r.date || 0) > (a.date || 0)) ? r : a, null);
-        const cell = (v, label, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><b>' + v + '</b><span>' + label + '</span></div>';
-        body = '<div class="pp-nums">' + cell(n0(kg), 'kg produced') + cell(n0(done), 'kg delivered') + cell((bal < -0.5 ? '−' : '') + n0(Math.abs(bal)), 'kg prod balance', bal < -0.5 ? 'neg' : '')
-            + cell(n0(rq), 'rolls produced') + cell(_rlTxt(rq - all.reduce((a, r) => a + prodDeliveredRolls(r.k), 0)), 'rolls remaining') + cell(n0(all.length), 'card' + (all.length !== 1 ? 's' : '') + ' scanned') + '</div>'
-            + '<div class="pp-foot">' + (newest && newest.printed ? 'Latest sheet: ' + _esc(newest.printed) : '')
-            + (lastAdd || lastRl ? '<br>Last scan added ' + _pSigned(lastAdd) + ' kg · ' + _pSigned(lastRl) + ' rl' : '') + '</div>';
+        body = '<div class="pp-nums">' + cell(n0(kg), 'kg produced') + cell(n0(done), 'kg delivered') + cell(n0(bal), 'kg prod balance')
+            + cell(n0(rq), 'rolls produced') + cell(n0(left), 'rolls remaining') + cell(n0(all.length), 'card' + (all.length !== 1 ? 's' : '') + ' scanned') + '</div>'
+            + history
+            + '<div class="pp-foot">' + period + (newest && newest.printed ? 'Latest sheet: ' + _esc(newest.printed) : '')
+            + (lastAdd || lastRl ? '<br>Last scan added ' + _pSigned(lastAdd) + ' kg · ' + _pSigned(lastRl) + ' rl' : '')
+            + '<br>Balance adds only cards still to be delivered.</div>';
     }
     el.innerHTML = '<button type="button" class="pp-bar" aria-expanded="' + _prodOpen + '" onclick="prodTogglePanel()">'
-        + '<span class="pp-title">🏭 Production</span><span class="pp-sum">' + n0(kg) + ' kg</span><span class="pp-chev">▾</span></button>'
+        + '<span class="pp-title">🏭 Production<small style="display:block;font-size:11px;letter-spacing:0;text-transform:none;opacity:.85">'
+        + (filt ? 'Filtered' : 'Total till today') + (dates.length ? ' · Latest ' + _prodFull(dates[0]) : '') + '</small></span>'
+        + '<span class="pp-sum">' + _ppShort(kg) + ' kg</span><span class="pp-chev">▾</span></button>'
         + '<div class="pp-body">' + body + '</div>';
 }
 </script>
@@ -7929,13 +8041,9 @@ function getSafeNextSerial() {
 function formatYarnSessionId(n) { return String(n).padStart(4, '0'); }
 
 /* ── Challan Numbering ──────────────────────────────────────────────
-   Firebase-synced counter (same pattern as globalSerial/getSafeNextSerial)
-   so challan numbers stay unique across every device sharing this data.
-   First challan ever issued in a given month is FC-YYYY-MM-10000, then
-   …-10001, …-10002, … — the counter resets to 10000 at the start of each
-   new calendar month (keyed by the month the challan is GENERATED in, not
-   the session's own date) and only ever moves forward within that month,
-   even offline (see getSafeNextChallanSerial). */
+   FC-YYYY-MM-NNNNN. YYYY-MM is the month the challan is generated in.
+   The serial is ONE running series: it does not restart in a new month.
+   Numbers already issued are never changed. */
 const CHALLAN_PREFIX = 'FC';
 const CHALLAN_START  = 10000;
 let challanSerialByMonth = {}; // { "2026-08": <next serial to use>, … }
@@ -7943,24 +8051,13 @@ function currentChallanYearMonth(d) {
     d = d || new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 }
-function getSafeNextChallanSerial(yearMonth) {
-    yearMonth = yearMonth || currentChallanYearMonth();
-    let maxFromData = 0;
-    data.forEach(s => {
-        (s.challans || []).forEach(ch => {
-            const m = String(ch.no || '').match(/^FC-(\d{4}-\d{2})-(\d+)$/);
-            if (m && m[1] === yearMonth) {
-                const n = parseInt(m[2], 10);
-                if (!isNaN(n) && n > maxFromData) maxFromData = n;
-            }
-        });
-    });
-    (typeof yarnSessions !== 'undefined' ? yarnSessions : []).forEach(ys => (ys.challans || []).forEach(ch => {
-        const m = String(ch.no || '').match(/^(?:FC|YC)-(\d{4}-\d{2})-(\d+)$/);
-        if (m && m[1] === yearMonth) { const n = parseInt(m[2], 10); if (!isNaN(n) && n > maxFromData) maxFromData = n; }
-    }));
-    const fromFirebase = challanSerialByMonth[yearMonth] || 0;
-    return Math.max(fromFirebase || CHALLAN_START, CHALLAN_START, maxFromData + 1);
+function getSafeNextChallanSerial() {
+    let max = 0;
+    const see = ch => { const m = String(ch.no || '').match(/^(?:FC|YC)-\d{4}-\d{2}-(\d{5,6})$/); if (m && +m[1] > max) max = +m[1]; };
+    data.forEach(s => (s.challans || []).forEach(see));
+    (typeof yarnSessions !== 'undefined' ? yarnSessions : []).forEach(ys => (ys.challans || []).forEach(see));
+    const saved = Object.values(challanSerialByMonth).map(Number).filter(n => n > 0 && n < 1000000);   // highest of all months
+    return Math.max(CHALLAN_START, max + 1, ...saved);
 }
 function formatChallanNo(yearMonth, n) { return `${CHALLAN_PREFIX}-${yearMonth}-${n}`; }
 // Parses the numeric parts out of a challan number for correct BIG-NUMBER-
@@ -14410,11 +14507,11 @@ function delProfFromModal() {
 }
 
 /* ─── Profiles redesign helpers ─────────────────────────────────────── */
-function pfRenderTop(filtered, dupGroups) {
+function pfRenderTop(filtered, dupGroups, searching) {
     const chipsEl = document.getElementById('profQuickChips'), sumEl = document.getElementById('pfSummary'), scope = document.getElementById('pfScope');
     const c = { all: profiles.length, progress: 0, done: 0, notstarted: 0, notable: 0, noerp: 0, closed: 0, duplicate: dupGroups.size };
     profiles.forEach(p => {
-        if (p.closed) { c.closed++; return; }
+        if (p.closed) c.closed++;
         if (!_hasErpData(p)) c.noerp++;
         const del = _effDelFast(p), pct = calcPct(p.qty, del);
         if (pct >= 100) c.done++; else if (pct > 0) c.progress++;
@@ -14433,9 +14530,14 @@ function pfRenderTop(filtered, dupGroups) {
     if (sumEl) {
         let n = 0, tgt = 0, dl = 0, rem = 0;
         filtered.forEach(p => { if (p.closed || !(p.qty > 0)) return; const d = _effDelFast(p); n++; tgt += p.qty; dl += d; rem += p.qty - d; });   // net: an over-delivered card (−) reduces the others' balance
-        sumEl.innerHTML = n === 0 ? '' : `<div class="pf-sum">${sxRing(tgt > 0 ? Math.min(100, dl / tgt * 100) : 0, '#fff', Math.round(tgt > 0 ? dl / tgt * 100 : 0) + '%', 0)}
+        let right = `<b>${sxN(dl)}</b><span>kg delivered</span>`;
+        if (searching) {   // search results: production of every card found, closed ones too
+            const a = prodAgg(filtered), num = v => (v < -0.5 ? '−' : '') + sxN(Math.abs(v));
+            right = a ? `<b>${num(a.kg)}</b><span>kg produced</span><b>${num(a.bal)}</b><span>kg prod balance</span>${a.scanned < a.cards ? `<span>${a.scanned} of ${a.cards} scanned</span>` : ''}` : '<b>—</b><span>not scanned</span>';
+        }
+        sumEl.innerHTML = n === 0 && !(searching && filtered.length) ? '' : `<div class="pf-sum">${sxRing(tgt > 0 ? Math.min(100, dl / tgt * 100) : 0, '#fff', Math.round(tgt > 0 ? dl / tgt * 100 : 0) + '%', 0)}
             <div class="pf-sum-m"><b>${sxN(n)} open card${n !== 1 ? 's' : ''}</b><span>${rem < -0.005 ? sxN(-rem) + ' kg over' : sxN(rem) + ' kg left'} of ${sxN(tgt)} kg target</span></div>
-            <div class="pf-sum-r"><b>${sxN(dl)}</b><span>kg delivered</span></div></div>`;
+            <div class="pf-sum-r">${right}</div></div>`;
     }
 }
 function pfQuick(mode) {
@@ -14486,14 +14588,14 @@ function _renderProfilesImpl() {
     filtered = filtered.filter(p => {
         const del = _effDelFast(p); // includes No Bill — matches what the card itself displays
         const pct = calcPct(p.qty, del);
-        if (profFilterMode === 'done')       return pct >= 100 && !p.closed;
-        if (profFilterMode === 'progress')   return pct > 0 && pct < 100 && !p.closed;
-        if (profFilterMode === 'notstarted') return del === 0 && p.qty > 0 && !p.closed;
-        if (profFilterMode === 'notable')    return (!p.qty || p.qty === 0) && !p.closed;
+        if (profFilterMode === 'done')       return pct >= 100;
+        if (profFilterMode === 'progress')   return pct > 0 && pct < 100;
+        if (profFilterMode === 'notstarted') return del === 0 && p.qty > 0;
+        if (profFilterMode === 'notable')    return !p.qty || p.qty === 0;
         if (profFilterMode === 'closed')     return !!p.closed;
-        if (profFilterMode === 'noerp')      return !p.closed && !_hasErpData(p);   // Gomez-entered / ERP not scanned yet
+        if (profFilterMode === 'noerp')      return !_hasErpData(p);   // Gomez-entered / ERP not scanned yet
         if (profFilterMode === 'duplicate')  return dupGroups.has(p.id); // closed cards included on purpose — the old bare-number card is often the one someone closed instead of deleting
-        // 'all' — show non-closed first, closed faded at bottom (sort handled below)
+        // 'all' — every card, closed ones faded at the bottom (sort handled below)
         return true;
     });
     // Company filter
@@ -14508,6 +14610,7 @@ function _renderProfilesImpl() {
     }
     // Delivery date range
     const _profRange = fcrCardLookup('prof');
+    const _preDate = filtered;
     if (_profRange) filtered = filtered.filter(p => _profRange(p).length > 0);
     fcrCardsNote('prof', filtered, _profRange);
     // "Recent Del" needs each card's last delivery date — computed ONCE here from a single pass
@@ -14525,8 +14628,8 @@ function _renderProfilesImpl() {
     }
     // Sort
     filtered = [...filtered].sort((a, b) => {
-        // Always push closed cards to the bottom in 'all' mode
-        if (profFilterMode === 'all') {
+        // closed cards go to the bottom (duplicates stay side by side)
+        if (profFilterMode !== 'duplicate') {
             if (!!a.closed !== !!b.closed) return a.closed ? 1 : -1;
         }
         if (profSortMode === 'newest') return b.id.localeCompare(a.id); // newest id (timestamp-based) first
@@ -14555,12 +14658,12 @@ function _renderProfilesImpl() {
 
     // Count badge
     const badge = document.getElementById('profCountBadge');
-    const closedCount = profiles.filter(p => !!p.closed).length;
+    const closedCount = filtered.filter(p => !!p.closed).length;
     const dupCount = dupGroups.size;
     if (badge) badge.textContent = `${filtered.length} profile${filtered.length!==1?'s':''}${closedCount > 0 ? ' · ' + closedCount + ' closed' : ''}${dupCount > 0 ? ' · ' + dupCount + ' possible duplicate' + (dupCount!==1?'s':'') : ''}`;
 
-    renderProdPanel();
-    pfRenderTop(filtered, dupGroups);
+    renderProdPanel(filtered, _preDate, fcrBounds('prof'));
+    pfRenderTop(filtered, dupGroups, qy !== '' || filtered.length !== profiles.length);
 
     cont.innerHTML = visible.map((p, idx) => {
         const noBillKg  = _effNoBillFast(p);
