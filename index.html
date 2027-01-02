@@ -6687,19 +6687,28 @@ function renderProdPanel() {
    Every save/echo used to JSON.stringify (and hash) the whole sessions list again and again
    (save → merge → delta plan → server echo → adopt). The result is identical; it is only remembered
    per session object until the next user action / save(), which is the only way a session changes. */
-/* Phone storage is small (~5 MB). When it is full, drop the rolling backups (they are only spare copies)
-   and retry, so the real data and the "not yet uploaded" notes are always saved. */
+/* Phone storage is small (~5 MB). When a write is refused, spare things are dropped one at a time until it fits:
+   the two older rolling backups, a small emergency reserve, then two sync notes that the next sync writes again.
+   The app then moves its long lists into the phone's database (_fcRelieve), which frees most of the space. */
 (function () {
-    const raw = Storage.prototype.setItem;
+    const raw = Storage.prototype.setItem, RESERVE = 'fc_reserve';
+    window._fcReserve = function () {          // set room aside while there still is room
+        const keep = (k, v) => { try { if (localStorage.getItem(k) === null) raw.call(localStorage, k, v); } catch (e) {} };
+        keep('fc_big_fc_v46_safe_data', '-'.repeat(24)); keep('fc_big_fc_v46_safe_profs', '-'.repeat(24));   // 24 = a marker
+        keep(RESERVE, 'r'.repeat(40000));
+    };
+    let asked = 0;                             // at most one move every few seconds (it must not ask itself again)
     Storage.prototype.setItem = function (k, v) {
         try { return raw.call(this, k, v); }
         catch (e) {
             if (this !== window.localStorage || String(k).indexOf('fc_bk_') === 0) throw e;
-            // oldest first; the NEWEST backup copy is never deleted
+            if (Date.now() - asked > 5000) { asked = Date.now(); setTimeout(() => { if (window._fcRelieve) window._fcRelieve(); }, 0); }
+            if (k === 'fc_v46_sent_versions' || k === 'fc_v46_sync_base') throw e;     // notes: nothing is dropped for them
+            // oldest backup first; the NEWEST copy is never deleted
             const head = parseInt(this.getItem('fc_bk_head') || '0', 10) % 3;
-            for (const b of ['fc_bk_slot_' + head, 'fc_bk_slot_' + (head + 1) % 3]) {
-                this.removeItem(b);
-                try { return raw.call(this, k, v); } catch (x) {}
+            for (const x of ['fc_bk_slot_' + head, 'fc_bk_slot_' + (head + 1) % 3, RESERVE, 'fc_v46_sent_versions', 'fc_v46_sync_base']) {
+                this.removeItem(x);
+                try { return raw.call(this, k, v); } catch (y) {}
             }
             throw e;
         }
@@ -6899,8 +6908,8 @@ function toggleDarkMode() {
 // partyGroups had nothing to fall back to and stayed empty for the whole
 // session — breaking party autocomplete, group resolution, and anything
 // depending on group membership (KCS-BOTH sessions, company detection, etc.)
-function _savePartyListLocal() { localStorage.setItem(LOCAL_PARTY_KEY, JSON.stringify(partyList)); }
-function _saveGroupsLocal()    { localStorage.setItem(LOCAL_GROUP_KEY, JSON.stringify(partyGroups)); }
+function _savePartyListLocal() { _keepList('parties', partyList); }
+function _saveGroupsLocal()    { _keepList('groups', partyGroups); }
 
 /* ─── Party BIN numbers ──────────────────────────────────────────────
    Each party can carry a BIN (Business Identification Number) that
@@ -6953,7 +6962,7 @@ function _binFlushPend() {
 }
 function _binPut(key, val) {
     if (val) partyBins[key] = val; else delete partyBins[key];
-    localStorage.setItem(LOCAL_PARTY_BIN_KEY, JSON.stringify(partyBins));
+    _lsTry(LOCAL_PARTY_BIN_KEY, JSON.stringify(partyBins));
     _binPend[key] = val; _binPendSave();
     _binFlushPend();
 }
@@ -6965,7 +6974,7 @@ function _applyBinSnap(snap) {
         if (v) partyBins[k] = v; else delete partyBins[k];
     });
     _binPendSave();
-    localStorage.setItem(LOCAL_PARTY_BIN_KEY, JSON.stringify(partyBins));
+    _lsTry(LOCAL_PARTY_BIN_KEY, JSON.stringify(partyBins));
     if (Object.keys(_binPend).length) _binFlushPend();
     _refreshVisibleScreen();
 }
@@ -7003,7 +7012,7 @@ function _challanAddrHTML(parties) {
     a = _addrOneLine(a);
     return a ? `<div class="chal-addr-fill chal-addr-txt">${_esc(a)}</div>` : '<div class="chal-addr-fill"></div>';
 }
-function _saveProgramGroupsLocal()    { localStorage.setItem(LOCAL_PROGGROUP_KEY, JSON.stringify(programGroups)); }
+function _saveProgramGroupsLocal()    { _keepList('program_groups', programGroups); }
 
 /* ═══════════════════════════════════════════════════════════════════
    OFFLINE-SAFE SYNC — prevents changes made while offline from being
@@ -7036,6 +7045,25 @@ const PEND_GROUP_KEY = 'fc_v46_pending_groups';
 const PEND_PROGGROUP_KEY = 'fc_v46_pending_program_groups';
 const PEND_MACHINE_KEY = 'fc_v46_pending_machines';
 const PEND_YARN_KEY    = 'fc_v46_pending_yarn';
+
+/* A write the phone refuses (storage full even after making room) is reported, and the work carries on:
+   the upload must still happen. For the five short lists the "last agreed copy" is dropped too, so the older
+   list left on the phone can never be read as deletions. */
+const _LIST_KEY = { parties: LOCAL_PARTY_KEY, groups: LOCAL_GROUP_KEY, program_groups: LOCAL_PROGGROUP_KEY, machines: LOCAL_MACHINE_KEY, yarn: LOCAL_YARN_SESS_KEY };
+const _listStale = {};
+function _storageFull(e) {
+    console.error('Local save failed', e);
+    try { showToast('⚠ Phone storage is full. Keep the app open until it shows synced.'); } catch (x) {}
+}
+function _lsTry(k, v) { try { localStorage.setItem(k, v); } catch (e) { _storageFull(e); } }
+function _keepList(name, list) {
+    try { localStorage.setItem(_LIST_KEY[name], JSON.stringify(list)); _listStale[name] = false; }
+    catch (e) {
+        _listStale[name] = true;
+        localStorage.removeItem('fc_v46_base_' + name);
+        _storageFull(e);
+    }
+}
 
 let _dataPending  = localStorage.getItem(PEND_DATA_KEY)  === '1';
 let _profPending  = localStorage.getItem(PEND_PROF_KEY)  === '1';
@@ -7124,21 +7152,42 @@ function _noteProfSrv(raw) {
 }
 function _planProfDelta() {
     if (!_profSrv) return null;
-    const dead = _getDeletedProfIds(), out = [];
+    const dead = _getDeletedProfIds(), upd = [], add = [];
     for (const id of _profSrv.keys()) if (dead.has(id)) return null;     // a deleted card must leave the online list
+    let last = -1, lastId = null;                                         // a new card goes into the empty slot after the last one
+    for (const [id, s] of _profSrv) {
+        if (!/^\d+$/.test(s.key)) { last = -1; break; }
+        if (+s.key > last) { last = +s.key; lastId = id; }
+    }
     for (const p of profiles) {
         if (!p || dead.has(String(p.id))) continue;
         const s = _profSrv.get(String(p.id));
-        if (!s) return null;                                              // new card → full merge
-        if ((p.updatedAt || 0) > s.at) out.push({ id: String(p.id), s, copy: JSON.parse(JSON.stringify(p)) });
+        if (!s) {
+            if (p.id == null || last < 0 || add.some(o => o.id === String(p.id))) return null;   // unknown layout → full merge
+            add.push({ id: String(p.id), copy: JSON.parse(JSON.stringify(p)) });
+        } else if ((p.updatedAt || 0) > s.at) upd.push({ id: String(p.id), s, copy: JSON.parse(JSON.stringify(p)) });
     }
-    return out.length > 20 ? null : out;
+    return upd.length + add.length > 20 ? null : { upd, add, last, lastId };
 }
 async function _sendProfDelta(plan) {
-    const done = await Promise.all(plan.map(o => profileRef.child(o.s.key).transaction(
+    const done = await Promise.all(plan.upd.map(o => profileRef.child(o.s.key).transaction(
         cur => (cur && String(cur.id) === o.id && (cur.updatedAt || 0) <= o.copy.updatedAt) ? o.copy : undefined, undefined, false)
         .then(r => { if (r.committed) o.s.at = o.copy.updatedAt; return r.committed; })));
-    return done.every(Boolean);                                           // anything refused → full merge
+    if (!done.every(Boolean)) return false;                              // anything refused → full merge
+    if (!plan.add.length) return true;
+    // New cards: only into a still-empty slot, directly after the last card we know. The first check is a
+    // no-change write that the server validates, so it proves the list was not shortened meanwhile.
+    const lastStillThere = async () => (await profileRef.child(String(plan.last)).transaction(
+        cur => (cur && String(cur.id) === plan.lastId) ? cur : undefined, undefined, false)).committed;
+    if (!(await lastStillThere())) return false;
+    let at = plan.last + 1;
+    for (const o of plan.add) {
+        const r = await profileRef.child(String(at)).transaction(cur => (cur === null ? o.copy : undefined), undefined, false);
+        if (!r.committed) return false;                                  // another phone took the slot → full merge
+        if (_profSrv) _profSrv.set(o.id, { key: String(at), at: o.copy.updatedAt || 0 });
+        at++;
+    }
+    return lastStillThere();                                             // a gap made meanwhile is closed by the full merge
 }
 function _syncProfiles() {
     try { _noteRemovedNames(); } catch (e) { console.warn(e); }
@@ -7147,7 +7196,7 @@ function _syncProfiles() {
     _profPending = true;
     try {
         localStorage.setItem(PEND_PROF_KEY, '1');
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
     } catch (e) {
         console.error('Card list could not be stored on this device', e);
         try { showToast('⚠ Storage full on this device. Keep the app open until cards upload', 6000); } catch (x) {}
@@ -7173,7 +7222,7 @@ function _syncProfiles() {
         }, undefined, false);
         const plan = _planProfDelta();
         (plan ? _sendProfDelta(plan).then(ok => ok || full(), () => full()) : full())
-        .then(() => { if (!_profPushQueued) { _profPending = false; localStorage.setItem(PEND_PROF_KEY, '0'); } })
+        .then(() => { if (!_profPushQueued) { _profPending = false; localStorage.setItem(PEND_PROF_KEY, '0'); _bigTrim(LOCAL_PROF_KEY); } })
         .catch(e => console.error('Profile sync failed, will retry when back online:', e))
         .finally(_finish);
     } catch (e) {
@@ -7211,19 +7260,92 @@ function _healProfilesIfNeeded() {
         }
     } catch (e) { console.error('profile heal failed:', e); }
 }
+/* ── Small lists: send only the entry that changed, and never overwrite what another phone added ──
+   _listSeen[name] is the server copy this phone last merged. Every write below is accepted only while the
+   server still holds that; otherwise nothing is written, the new copy is merged first and the upload retried. */
+const _listSeen = {}, _listTries = {};
+const _asList = v => Array.isArray(v) ? v : (v && typeof v === 'object') ? Object.values(v) : [];
+function _noteListSeen(name, v) { _listSeen[name] = JSON.stringify(v === undefined ? null : v); }
+function _planList(seen, want) {        // one write per changed entry, or null → write the whole list
+    if (!seen || !want) return null;
+    const byId = new Map(); let next = 0;
+    for (const k of Object.keys(seen)) {
+        const rec = seen[k];
+        if (!/^\d+$/.test(k)) return null;
+        if (rec === null || rec === undefined) continue;
+        if (typeof rec !== 'object' || rec.id == null || byId.has(String(rec.id))) return null;
+        byId.set(String(rec.id), { key: k, rec });
+        next = Math.max(next, +k + 1);
+    }
+    const upd = [], add = [], mine = new Set();
+    for (const rec of want) {
+        if (!rec || typeof rec !== 'object' || rec.id == null || mine.has(String(rec.id))) return null;
+        mine.add(String(rec.id));
+        const o = byId.get(String(rec.id));
+        if (!o) add.push({ key: String(next++), rec });
+        else if (!_sameContent(o.rec, rec)) upd.push({ key: o.key, rec, seen: o.rec });
+    }
+    for (const id of byId.keys()) if (!mine.has(id)) return null;          // something was deleted here
+    return (upd.length + add.length > 10) ? null : { upd, add };
+}
+async function _pushList(name, ref, local) {       // true = the server now holds this list; false = merge first
+    if (_listSeen[name] === undefined) return false;                        // server copy not read yet: never write blind
+    const seen = JSON.parse(_listSeen[name]);
+    const want = local.length ? JSON.parse(JSON.stringify(local)) : null;
+    if (_sameContent(seen, want)) return true;
+    const plan = _planList(seen, want);
+    if (!plan) {
+        const r = await ref.transaction(cur => (_sameContent(cur, seen) ? want : undefined), undefined, false);
+        if (r.committed) _noteListSeen(name, want);
+        return !!r.committed;
+    }
+    const put = async (o, isNew) => {
+        const r = await ref.child(o.key).transaction(cur => ((isNew ? cur === null : _sameContent(cur, o.seen)) ? o.rec : undefined), undefined, false);
+        if (r.committed) { const now = JSON.parse(_listSeen[name]) || []; now[o.key] = o.rec; _noteListSeen(name, now); }
+        return !!r.committed;
+    };
+    if (!(await Promise.all(plan.upd.map(o => put(o, false)))).every(Boolean)) return false;
+    for (const o of plan.add) if (!(await put(o, true))) return false;
+    return true;
+}
+function _listRetry(name, ref, apply) {            // refused: read the newest copy, merge it (which uploads again)
+    const n = _listTries[name] = (_listTries[name] || 0) + 1;
+    setTimeout(() => ref.once('value').then(s => window._lhRemote ? _lhRemote(() => apply(s)) : apply(s)).catch(() => {}), Math.min(500 * n, 8000));
+}
+/* Two phones can hand out the same yarn number while one is behind. Same number but saved at a different moment
+   = two different entries: both are kept, the one that is not online yet takes the next free number. */
+function _separateYarn(local, server) {
+    const byId = new Map(); server.forEach(s => { if (s) byId.set(String(s.id), s); });
+    const moved = [];
+    (local || []).forEach(l => {
+        const s = l && byId.get(String(l.id));
+        if (!s || !l.createdAt || !s.createdAt || String(l.createdAt) === String(s.createdAt)) return;
+        const from = l.id;
+        const twin = server.find(t => t && String(t.createdAt) === String(l.createdAt) && _sameContent({ ...t, id: 0 }, { ...l, id: 0 }));
+        if (twin) l.id = twin.id;                                             // already online under another number
+        else {
+            l.id = _nextFreeNumber(server.concat(local));
+            _bumpSerial(parseInt(l.id, 10) + 1);
+            if (typeof _yrEditSessionId !== 'undefined' && _yrEditSessionId === from) _yrEditSessionId = l.id;
+            moved.push('No. ' + from + ' → ' + l.id);
+        }
+    });
+    if (moved.length) setTimeout(() => { try { showToast('⚠ Yarn number was used on another phone too: ' + moved.join(', ') + '. Both entries are kept.'); } catch (e) {} }, 300);
+}
+
 let _partyPushInFlight = false, _partyPushQueued = false;
 function _syncParties() {
-    localStorage.setItem(LOCAL_PARTY_KEY, JSON.stringify(partyList));
+    _keepList('parties', partyList);
     _partyPending = true;
-    localStorage.setItem(PEND_PARTY_KEY, '1');
+    _lsTry(PEND_PARTY_KEY, '1');
     // Offline: keep it pending and do NOT queue a blind whole-list write inside Firebase — that queued write would
     // overwrite whatever other devices changed meanwhile. On reconnect the resync reads the server, 3-way merges, then pushes.
     if (_isOfflineNow()) return;
     if (_partyPushInFlight) { _partyPushQueued = true; return; }
     _partyPushInFlight = true;
     const _pushedSnap = JSON.stringify(partyList);
-    partyRef.set(partyList)
-        .then(() => { if (!_partyPushQueued) { _partyPending = false; localStorage.setItem(PEND_PARTY_KEY, '0'); _baseSet('parties', JSON.parse(_pushedSnap)); _markSynced('parties'); } })
+    _pushList('parties', partyRef, partyList)
+        .then(ok => { if (!ok) { _listRetry('parties', partyRef, _applyPartySnap); return; } _listTries.parties = 0; if (!_partyPushQueued) { _partyPending = false; localStorage.setItem(PEND_PARTY_KEY, '0'); _baseSet('parties', JSON.parse(_pushedSnap)); _markSynced('parties'); } })
         .catch(e => console.error('Party sync failed, will retry when back online:', e))
         .finally(() => {
             _partyPushInFlight = false;
@@ -7233,17 +7355,17 @@ function _syncParties() {
 let _groupPushInFlight = false, _groupPushQueued = false;
 let _progGroupPushInFlight = false, _progGroupPushQueued = false;
 function _syncGroups() {
-    localStorage.setItem(LOCAL_GROUP_KEY, JSON.stringify(partyGroups));
+    _keepList('groups', partyGroups);
     _groupPending = true;
-    localStorage.setItem(PEND_GROUP_KEY, '1');
+    _lsTry(PEND_GROUP_KEY, '1');
     // Offline: keep it pending and do NOT queue a blind whole-list write inside Firebase — that queued write would
     // overwrite whatever other devices changed meanwhile. On reconnect the resync reads the server, 3-way merges, then pushes.
     if (_isOfflineNow()) return;
     if (_groupPushInFlight) { _groupPushQueued = true; return; }
     _groupPushInFlight = true;
     const _pushedSnap = JSON.stringify(partyGroups);
-    groupRef.set(partyGroups.length ? partyGroups : null)
-        .then(() => { if (!_groupPushQueued) { _groupPending = false; localStorage.setItem(PEND_GROUP_KEY, '0'); _baseSet('groups', JSON.parse(_pushedSnap)); _markSynced('groups'); } })
+    _pushList('groups', groupRef, partyGroups)
+        .then(ok => { if (!ok) { _listRetry('groups', groupRef, _applyGroupSnap); return; } _listTries.groups = 0; if (!_groupPushQueued) { _groupPending = false; localStorage.setItem(PEND_GROUP_KEY, '0'); _baseSet('groups', JSON.parse(_pushedSnap)); _markSynced('groups'); } })
         .catch(e => console.error('Group sync failed, will retry when back online:', e))
         .finally(() => {
             _groupPushInFlight = false;
@@ -7251,17 +7373,17 @@ function _syncGroups() {
         });
 }
 function _syncProgramGroups() {
-    localStorage.setItem(LOCAL_PROGGROUP_KEY, JSON.stringify(programGroups));
+    _keepList('program_groups', programGroups);
     _progGroupPending = true;
-    localStorage.setItem(PEND_PROGGROUP_KEY, '1');
+    _lsTry(PEND_PROGGROUP_KEY, '1');
     // Offline: keep it pending and do NOT queue a blind whole-list write inside Firebase — that queued write would
     // overwrite whatever other devices changed meanwhile. On reconnect the resync reads the server, 3-way merges, then pushes.
     if (_isOfflineNow()) return;
     if (_progGroupPushInFlight) { _progGroupPushQueued = true; return; }
     _progGroupPushInFlight = true;
     const _pushedSnap = JSON.stringify(programGroups);
-    programGroupRef.set(programGroups.length ? programGroups : null)
-        .then(() => { if (!_progGroupPushQueued) { _progGroupPending = false; localStorage.setItem(PEND_PROGGROUP_KEY, '0'); _baseSet('program_groups', JSON.parse(_pushedSnap)); _markSynced('program_groups'); } })
+    _pushList('program_groups', programGroupRef, programGroups)
+        .then(ok => { if (!ok) { _listRetry('program_groups', programGroupRef, _applyProgramGroupSnap); return; } _listTries.program_groups = 0; if (!_progGroupPushQueued) { _progGroupPending = false; localStorage.setItem(PEND_PROGGROUP_KEY, '0'); _baseSet('program_groups', JSON.parse(_pushedSnap)); _markSynced('program_groups'); } })
         .catch(e => console.error('Program group sync failed, will retry when back online:', e))
         .finally(() => {
             _progGroupPushInFlight = false;
@@ -7275,17 +7397,17 @@ function _syncProgramGroups() {
 // immediately (see the MACHINE_FLOOR_MAP comment further down).
 let _machinePushInFlight = false, _machinePushQueued = false;
 function _syncMachines() {
-    localStorage.setItem(LOCAL_MACHINE_KEY, JSON.stringify(machineList));
+    _keepList('machines', machineList);
     _machinePending = true;
-    localStorage.setItem(PEND_MACHINE_KEY, '1');
+    _lsTry(PEND_MACHINE_KEY, '1');
     // Offline: keep it pending and do NOT queue a blind whole-list write inside Firebase — that queued write would
     // overwrite whatever other devices changed meanwhile. On reconnect the resync reads the server, 3-way merges, then pushes.
     if (_isOfflineNow()) return;
     if (_machinePushInFlight) { _machinePushQueued = true; return; }
     _machinePushInFlight = true;
     const _pushedSnap = JSON.stringify(machineList);
-    machineRef.set(machineList.length ? machineList : null)
-        .then(() => { if (!_machinePushQueued) { _machinePending = false; localStorage.setItem(PEND_MACHINE_KEY, '0'); _baseSet('machines', JSON.parse(_pushedSnap)); _markSynced('machines'); } })
+    _pushList('machines', machineRef, machineList)
+        .then(ok => { if (!ok) { _listRetry('machines', machineRef, _applyMachineSnap); return; } _listTries.machines = 0; if (!_machinePushQueued) { _machinePending = false; localStorage.setItem(PEND_MACHINE_KEY, '0'); _baseSet('machines', JSON.parse(_pushedSnap)); _markSynced('machines'); } })
         .catch(e => console.error('Machine sync failed, will retry when back online:', e))
         .finally(() => {
             _machinePushInFlight = false;
@@ -7315,17 +7437,17 @@ function _yrCleanKeys() {
 
 function _syncYarnSessions() {
     _yrCleanKeys();
-    localStorage.setItem(LOCAL_YARN_SESS_KEY, JSON.stringify(yarnSessions));
+    _keepList('yarn', yarnSessions);
     _yarnPending = true;
-    localStorage.setItem(PEND_YARN_KEY, '1');
+    _lsTry(PEND_YARN_KEY, '1');
     // Offline: keep it pending and do NOT queue a blind whole-list write inside Firebase — that queued write would
     // overwrite whatever other devices changed meanwhile. On reconnect the resync reads the server, 3-way merges, then pushes.
     if (_isOfflineNow()) return;
     if (_yarnPushInFlight) { _yarnPushQueued = true; return; }
     _yarnPushInFlight = true;
     const _pushedSnap = JSON.stringify(yarnSessions);
-    yarnRef.set(yarnSessions.length ? yarnSessions : null)
-        .then(() => { if (!_yarnPushQueued) { _yarnPending = false; localStorage.setItem(PEND_YARN_KEY, '0'); _baseSet('yarn', JSON.parse(_pushedSnap)); _markSynced('yarn'); } })
+    _pushList('yarn', yarnRef, yarnSessions)
+        .then(ok => { if (!ok) { _listRetry('yarn', yarnRef, _applyYarnSnap); return; } _listTries.yarn = 0; if (!_yarnPushQueued) { _yarnPending = false; localStorage.setItem(PEND_YARN_KEY, '0'); _baseSet('yarn', JSON.parse(_pushedSnap)); _markSynced('yarn'); } })
         .catch(e => console.error('Yarn sync failed, will retry when back online:', e))
         .finally(() => {
             _yarnPushInFlight = false;
@@ -7366,9 +7488,337 @@ function _safeParseObj(key) {
     }
 }
 
+/* ─── The two big lists on this phone (deliveries and cards) ──────────
+   While they are small they are kept where they always were (localStorage: saved the instant you tap).
+   localStorage only holds about 5 MB altogether. A list that outgrows it moves to the phone's database
+   (IndexedDB, hundreds of MB) and localStorage keeps a small "journal": every item changed since the last
+   completed database write, and every item not yet uploaded. So a change is still on the phone the moment
+   you tap:  database copy + journal = the current list.
+   The old copy in localStorage is removed only AFTER the database says it has the list. */
+const _BIG_AT = { [LOCAL_DATA_KEY]: 2500000, [LOCAL_PROF_KEY]: 1200000 };   // characters
+const _JOURNAL_MAX = 600000;
+const _big = {};
+let _bigWait = false;      // true while the full lists are still being read at start-up
+const _held = {};          // server news that arrived meanwhile (handled right after)
+let _srvObjs = null;       // the server's own objects, while its news is being merged
+let _idbP = null;
+
+function _idbOpen() {
+    if (!_idbP) _idbP = new Promise((res, rej) => {
+        const q = indexedDB.open('fc_store', 1);
+        q.onupgradeneeded = () => q.result.createObjectStore('kv');
+        q.onsuccess = () => { const d = q.result; d.onversionchange = () => { d.close(); _idbP = null; }; d.onclose = () => { _idbP = null; }; res(d); };
+        q.onerror = () => rej(q.error);
+    }).catch(e => { _idbP = null; throw e; });
+    return _idbP;
+}
+let _idbOk = false;       // set once a test write has worked; until then nothing is moved into the database
+// One database step. Resolves only when it has really been COMMITTED.
+function _idb(mode, work, ms) {
+    return new Promise((res, rej) => {
+        const fail = e => { clearTimeout(timer); _idbP = null; rej(e); };
+        const timer = setTimeout(() => fail(new Error('database timed out')), ms || 30000);
+        _idbOpen().then(d => {
+            const t = d.transaction('kv', mode, { durability: 'strict' }), r = work(t.objectStore('kv'));
+            t.oncomplete = () => { clearTimeout(timer); res(r.result); };
+            t.onabort = t.onerror = () => fail(t.error || new Error('database write failed'));
+        }).catch(fail);
+    });
+}
+function _bigState(key) {
+    const mark = localStorage.getItem('fc_big_' + key);         // '----…' is only the room kept for it
+    return _big[key] || (_big[key] = { key, on: mark !== null && mark[0] !== '-', ready: true, locked: false,
+        prev: new Map(), keys: [], dirty: new Map(), seq: 0, saved: 0, text: null, textSeq: 0, jlen: 0, timer: 0, since: 0, busy: false, fails: 0 });
+}
+const _textOf = (key, x) => (key === LOCAL_DATA_KEY ? _jstr(x) : JSON.stringify(x)) || 'null';
+function _keysOf(list) {                       // one key per item: its id (a repeated id gets a running number)
+    const seen = new Map();
+    return list.map(x => { const id = x && x.id !== undefined ? String(x.id) : '', n = seen.get(id) || 0; seen.set(id, n + 1); return n ? id + '\u0001' + n : id; });
+}
+function _readJournal(key) { try { const j = JSON.parse(localStorage.getItem(key + '::journal') || 'null'); return j && Array.isArray(j.up) ? j : null; } catch (e) { return null; } }
+function _readEarly(key) { try { const e = JSON.parse(localStorage.getItem(key + '::early') || 'null'); return Array.isArray(e) ? e : null; } catch (x) { return null; } }
+// list + journal entries [key, position, item]. onlyNew: add what is missing, change and remove nothing.
+function _applyJournal(list, j, onlyNew) {
+    if (!j) return list;
+    const keys = _keysOf(list), have = new Map(keys.map((k, i) => [k, i])), out = list.slice(), add = [];
+    (j.up || []).forEach(u => { const i = have.get(u[0]); if (i === undefined) add.push(u); else if (!onlyNew) out[i] = u[2]; });
+    const gone = new Set(onlyNew ? [] : j.del || []);
+    const rest = gone.size ? out.filter((x, i) => !gone.has(keys[i])) : out;
+    if (!add.length) return rest;
+    add.sort((a, b) => a[1] - b[1]);
+    const res = []; let a = 0, b = 0;
+    while (a < add.length || b < rest.length) res.push(a < add.length && (add[a][1] <= res.length || b >= rest.length) ? add[a++][2] : rest[b++]);
+    return res;
+}
+const _joinLists = (first, second) => { const have = new Set(_keysOf(first)), k = _keysOf(second); return first.concat(second.filter((x, i) => !have.has(k[i]))); };
+// This phone also holds a list written by an older copy of the app (or a second window). Keep what either has.
+function _keepBoth(isData, mine, other) {
+    if (isData) { data = mine; _separateSessions(mine, other); }          // two different sessions can carry one number
+    const at = new Map(_keysOf(mine).map((k, i) => [k, i])), keys = _keysOf(other), out = mine.slice();
+    other.forEach((o, i) => {
+        const n = at.get(keys[i]);
+        if (n === undefined) out.push(o);
+        else if (!_sameContent(out[n], o)) out[n] = isData ? _unionSession(out[n], o) : (o.updatedAt || 0) > (out[n].updatedAt || 0) ? o : out[n];
+    });
+    return out;
+}
+// One session, two copies: every card and every roll of both (a roll is recognised by the moment it was entered).
+function _unionSession(mine, other) {
+    const nm = x => String(x || '').toLowerCase().trim();
+    let out = null;
+    const copy = () => out || (out = JSON.parse(JSON.stringify(mine)));
+    (other.cards || []).forEach(oc => {
+        if (!oc) return;
+        const cards = (out || mine).cards || [];
+        let i = cards.findIndex(c => c && String(c.id) === String(oc.id));
+        if (i < 0) i = cards.findIndex(c => c && nm(c.name) === nm(oc.name));
+        if (i < 0) { const m = copy(); (m.cards = m.cards || []).push(oc); return; }
+        const seen = new Map();
+        (cards[i].entries || []).forEach(e => { if (e) seen.set(e.t, (seen.get(e.t) || 0) + 1); });
+        const extra = (oc.entries || []).filter(e => { if (!e) return false; const n = seen.get(e.t); if (n) { seen.set(e.t, n - 1); return false; } return true; });
+        if (extra.length) { const c = copy().cards[i]; c.entries = (c.entries || []).concat(extra); }
+    });
+    if (out) out.lastModified = Math.max(mine.lastModified || 0, other.lastModified || 0);
+    return out || mine;
+}
+function _nextSeq(st) {                       // only ever goes up, whatever the phone's clock does
+    const k = 'fc_seq_' + st.key;
+    st.seq = Math.max(st.seq, +localStorage.getItem(k) || 0) + 1;
+    try { localStorage.setItem(k, String(st.seq)); } catch (e) {}
+    return st.seq;
+}
+function _markBehind(key) { try { localStorage.setItem('fc_behind_' + key, '1'); } catch (e) {} }
+function _askToPersist() { try { if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); } catch (e) {} }
+
+function _writeJournal(st, skip) {
+    const jk = st.key + '::journal';
+    if (!st.dirty.size) { localStorage.removeItem(jk); st.jlen = 0; return true; }
+    const at = new Map(st.keys.map((k, i) => [k, i])), up = [], del = [];
+    st.dirty.forEach((n, k) => { const i = at.get(k); if (i === undefined) del.push(k); else if (!skip || !skip.has(k)) up.push([i, k]); });
+    up.sort((a, b) => a[0] - b[0]);
+    const text = '{"seq":' + st.seq + ',"up":[' + up.map(u => '[' + JSON.stringify(u[1]) + ',' + u[0] + ',' + st.prev.get(u[1]) + ']').join(',') + '],"del":' + JSON.stringify(del) + '}';
+    st.jlen = text.length;
+    try { localStorage.setItem(jk, text); return true; }
+    catch (e) { return false; }
+}
+// While the full list is still being read (or could not be read): note what changed. A missing item is NOT a deletion.
+function _noteEarly(st, keys, list) {
+    const early = new Map((_readEarly(st.key) || []).map(u => [u[0], u]));
+    let n = 0;
+    list.forEach((x, i) => {
+        if (_srvObjs && _srvObjs.has(x) && !early.has(keys[i])) return;
+        if (early.has(keys[i]) || st.boot.get(keys[i]) !== JSON.stringify(x)) { early.set(keys[i], [keys[i], i, x]); n++; }
+    });
+    if (!n) return true;
+    try { localStorage.setItem(st.key + '::early', JSON.stringify([...early.values()])); return true; } catch (e) { return false; }
+}
+// A change to a list that lives in the database: journal first (immediate), the database a moment later.
+function _bigWrite(st, list, force) {
+    const keys = _keysOf(list);
+    if (!st.ready) return _noteEarly(st, keys, list);
+    const texts = list.map(x => _textOf(st.key, x)), now = new Map(), fromServer = new Set(), seq = _nextSeq(st);
+    let changed = 0;
+    keys.forEach((k, i) => {
+        now.set(k, texts[i]);
+        if (st.prev.get(k) !== texts[i]) { st.dirty.set(k, seq); changed++; if (_srvObjs && _srvObjs.has(list[i])) fromServer.add(k); }
+    });
+    st.prev.forEach((t, k) => { if (!now.has(k)) { st.dirty.set(k, seq); changed++; } });
+    st.prev = now; st.keys = keys;
+    if (!changed && !force) return true;
+    st.text = '[' + texts.join(',') + ']'; st.textSeq = seq;
+    let skip = null;
+    if (fromServer.size) {          // a very large change (first sync): what came from the server needs no second copy
+        let size = 0; st.dirty.forEach((s, k) => { size += (now.get(k) || '').length; });
+        if (size > _JOURNAL_MAX) skip = fromServer;
+    }
+    const ok = _writeJournal(st, skip), partial = !ok || skip !== null;   // partial: the phone's copy is behind for a moment
+    st.partial = partial;
+    if (partial && st.key === LOCAL_DATA_KEY) _markBehind(st.key);
+    _scheduleCommit(st, partial || st.jlen > _JOURNAL_MAX ? 0 : 700);
+    return ok;
+}
+function _scheduleCommit(st, ms) {
+    if (st.locked) return;
+    clearTimeout(st.timer);
+    if (!st.since) st.since = Date.now();
+    st.timer = setTimeout(() => _commit(st), Math.max(0, Math.min(ms, st.since + 3000 - Date.now())));
+}
+function _commit(st) {
+    if (!st.on || !st.ready || st.locked || st.busy || st.text === null) return;
+    clearTimeout(st.timer);
+    const text = st.text, seq = st.textSeq;
+    st.busy = true; st.since = 0;
+    _idb('readwrite', s => s.put({ seq, text }, st.key)).then(() => {
+        st.busy = false; st.fails = 0; st.saved = seq;
+        if (st.textSeq === seq) {
+            st.text = null;
+            if (localStorage.getItem('fc_behind_' + st.key) !== null) { localStorage.removeItem('fc_behind_' + st.key); _persistBase(); }
+        }
+        localStorage.removeItem(st.key);                 // the database has the list: the old full copy goes
+        localStorage.removeItem(st.key + '::early');
+        _bigTrim(st.key);
+        window._fcReserve();
+        if (st.text !== null) _scheduleCommit(st, 200);
+    }, e => {
+        st.busy = false; st.fails++;
+        console.error('Phone database write failed', e);
+        if (st.fails === (st.partial ? 1 : 3)) { try { showToast('⚠ Phone storage problem. Keep the app open until it shows synced.', 7000); } catch (x) {} }
+        st.timer = setTimeout(() => _commit(st), Math.min(30000, 1500 * st.fails));
+    });
+}
+// Drop journal entries the database holds (and, normally, that are uploaded too).
+function _bigTrim(key) {
+    const st = _big[key];
+    if (!st || !st.on || !st.ready || !st.dirty.size) return;
+    const waiting = key === LOCAL_DATA_KEY ? _dataPending : _profPending;
+    if (waiting && st.jlen <= _JOURNAL_MAX) return;
+    let n = 0;
+    st.dirty.forEach((seq, k) => { if (seq <= st.saved) { st.dirty.delete(k); n++; } });
+    if (n && !_writeJournal(st)) localStorage.removeItem(key + '::journal');   // an outdated journal must not stay
+}
+// Same width as the room kept for it, so that writing it cannot be refused.
+const _markOf = old => (old === null ? '0' : String(_hash(old))).padEnd(24, '_');
+// The list has outgrown localStorage.
+function _goBig(st) {
+    const old = localStorage.getItem(st.key);            // the last copy that fitted
+    let list = []; try { list = JSON.parse(old || '[]'); } catch (e) {}
+    if (!Array.isArray(list)) list = [];
+    const keys = _keysOf(list), mark = _markOf(old);                       // recognises this leftover copy later
+    try { localStorage.setItem('fc_big_' + st.key, mark); }
+    catch (e) {     // make room from what can be rebuilt; the full copy stays until the database has the list
+        localStorage.removeItem('fc_v46_sync_base'); localStorage.removeItem('fc_v46_sent_versions');
+        localStorage.setItem('fc_big_' + st.key, mark);
+    }
+    st.prev = new Map(keys.map((k, i) => [k, JSON.stringify(list[i])])); st.keys = keys;
+    st.dirty = new Map(); st.on = true; st.ready = true;
+    _askToPersist();
+}
+// A write was refused: the phone's small storage is full. Move the long lists into the database now (frees MBs).
+function _fcRelieve() {
+    if (!_idbOk) { _idbProbe.then(ok => { if (ok) _fcRelieve(); }); return; }
+    if (_bigWait) return;
+    [[LOCAL_DATA_KEY, data], [LOCAL_PROF_KEY, profiles]].forEach(([key, list]) => {
+        const st = _bigState(key);
+        if (st.on || !list || !list.length) return;
+        try { _goBig(st); _bigWrite(st, list, true); } catch (e) { console.error('Could not move the list to the phone database', e); }
+    });
+}
+// The one place these two lists are written to the phone.
+function _storeList(key, list) {
+    const st = _bigState(key);
+    let moving = false;
+    if (!st.on) {
+        const text = key === LOCAL_DATA_KEY ? _jarr(list) : JSON.stringify(list);
+        if (text.length <= _BIG_AT[key] || !_idbOk) {
+            try { _lsPutIfChanged(key, text); return; }
+            catch (e) { if (!_idbOk) throw e; }
+        }
+        _goBig(st); moving = true;
+    }
+    // no room for the journal and no database write coming: tell the caller, as before
+    if (!_bigWrite(st, list, moving) && (!st.ready || st.locked || st.fails)) throw new Error('Phone storage is full');
+}
+function _storedList(key) {                       // what is on the phone now
+    const st = _bigState(key);
+    if (!st.on) return _safeParseArr(key);
+    return st.ready ? st.keys.map(k => JSON.parse(st.prev.get(k))) : [];
+}
+
+/* Start-up: what can be read at once; a list that lives in the database follows a moment later. */
+function _bootList(key) {
+    const st = _bigState(key);
+    if (!st.on) return _safeParseArr(key);
+    const early = _readEarly(key);
+    let list = _safeParseArr(key);
+    try { list = _applyJournal(_applyJournal(list, _readJournal(key)), early && { up: early }); } catch (e) { console.error('Journal could not be applied', e); }
+    const k = _keysOf(list);
+    st.ready = false;
+    st.boot = new Map(k.map((x, i) => [x, JSON.stringify(list[i])]));
+    const read = () => _idb('readonly', s => s.get(key), 10000);
+    st.load = read().catch(() => new Promise(r => setTimeout(r, 800)).then(read)).then(rec => ({ st, rec }), error => ({ st, error }));
+    _askToPersist();
+    return list;
+}
+function _finishBig({ st, rec, error }) {
+    const key = st.key, isData = key === LOCAL_DATA_KEY;
+    let stored = [];
+    if (rec) { try { stored = JSON.parse(rec.text); if (!Array.isArray(stored)) throw new Error('bad copy'); } catch (e) { error = e; stored = []; rec = null; } }
+    const old = localStorage.getItem(key);
+    let left = null; try { left = JSON.parse(old || 'null'); } catch (e) {}
+    if (!Array.isArray(left)) left = null;
+    // a full copy still in localStorage: ours (unfinished move) or written since by an older version of the app
+    const foreign = !!left && _markOf(old) !== localStorage.getItem('fc_big_' + key);
+    let list = !left || foreign ? stored : _joinLists(stored, left);
+    const j = _readJournal(key), early = _readEarly(key);
+    if (j && (!rec || j.seq >= rec.seq)) list = _applyJournal(list, j);
+    if (early) list = _applyJournal(list, { up: early });
+    if (foreign) list = _keepBoth(isData, JSON.parse(JSON.stringify(list)), left);
+    // Something on this phone may not have reached the server: merge with the server, never just take its copy.
+    if (foreign || localStorage.getItem('fc_behind_' + key) !== null) {
+        if (isData) { _sentVers = {}; _saveSent(); _dataPending = true; _lsTry(PEND_DATA_KEY, '1'); }
+        else { _profPending = true; _lsTry(PEND_PROF_KEY, '1'); }
+    }
+    const cur = isData ? data : profiles, ck = _keysOf(cur);     // changed on screen while we were reading
+    list = _applyJournal(list, { up: cur.map((x, i) => [ck[i], i, x]).filter(u => st.boot.get(u[0]) !== JSON.stringify(u[2])) });
+    if (isData) data = list; else profiles = list;
+    if (error) {           // could not read: never overwrite the database copy; work with what we have + the server
+        console.error('Could not read the saved list', error);
+        const k = _keysOf(list);
+        st.locked = true; st.boot = new Map(k.map((x, i) => [x, JSON.stringify(list[i])]));
+        _markBehind(key);
+        return false;
+    }
+    const where = new Map(_keysOf(list).map((k, i) => [k, i]));
+    const base = rec ? stored : left || [], bk = _keysOf(base);   // what is safely on the phone besides the journal
+    st.prev = new Map(bk.map((k, i) => { const n = where.get(k); return [k, n !== undefined && list[n] === base[i] ? _textOf(key, base[i]) : JSON.stringify(base[i])]; }));
+    st.keys = bk; st.dirty = new Map(); st.ready = true;
+    st.seq = Math.max(st.seq, rec ? rec.seq : 0, j ? j.seq : 0);
+    st.saved = rec ? rec.seq : 0;
+    _bigWrite(st, list, old !== null || !rec);
+    return true;
+}
+function _loadingScreen(on) {
+    let el = document.getElementById('fcLoading');
+    if (!on) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('div'); el.id = 'fcLoading'; el.textContent = 'Loading your records…';
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(9,11,18,.86);color:#fff;font:600 15px/1.4 system-ui,sans-serif;opacity:0;transition:opacity .15s';
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '1'; }, 250);          // a quick load shows nothing
+}
+function _bigStart() {
+    const waiting = Object.values(_big).filter(st => st.load);
+    if (!waiting.length) return;
+    _bigWait = true; _loadingScreen(true);
+    const domReady = new Promise(r => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r, { once: true }); else setTimeout(r, 0); });
+    Promise.all([domReady, ...waiting.map(st => st.load)]).then(done => {
+        const remote = f => (window._lhRemote ? window._lhRemote(f) : f());     // loading is not an edit (history log)
+        let ok = true;
+        try { remote(() => done.slice(1).forEach(r => { r.st.load = null; if (!_finishBig(r)) ok = false; })); }
+        catch (e) { ok = false; console.error('Could not restore the saved lists', e); }
+        waiting.forEach(st => {          // anything not restored must never overwrite its database copy
+            if (st.ready || st.locked) return;
+            const list = st.key === LOCAL_DATA_KEY ? data : profiles, k = _keysOf(list);
+            st.locked = true; st.boot = new Map(k.map((x, i) => [x, JSON.stringify(list[i])]));
+            _markBehind(st.key);
+        });
+        _bigWait = false;
+        try { _migrateBuyerNameLabels(); _resetProfSigs(); _markStatsCacheDirty(); renderRecentParties(); updatePartyUI(); _refreshVisibleScreen(); } catch (e) { console.warn(e); }
+        ['tombs', 'profTombs', 'data', 'profs'].forEach(n => { const f = _held[n]; delete _held[n]; if (f) try { remote(f); } catch (e) { console.error(e); } });
+        _loadingScreen(false);
+        if (!ok) { try { showToast('⚠ Older records on this phone could not be read just now. They will come back from the internet.', 8000); } catch (x) {} }
+    });
+}
+const _flushBig = () => Object.values(_big).forEach(_commit);
+document.addEventListener('visibilitychange', () => { if (document.hidden) _flushBig(); });
+window.addEventListener('pagehide', _flushBig);
+
 /* ─── State ────────────────────────────────────────── */
-let data         = _safeParseArr(LOCAL_DATA_KEY);
-let profiles     = _safeParseArr(LOCAL_PROF_KEY);
+const _idbProbe = window.indexedDB ? _idb('readwrite', s => s.put(Date.now(), 'probe')).then(() => (_idbOk = true), () => false) : Promise.resolve(false);
+let data         = _bootList(LOCAL_DATA_KEY);
+let profiles     = _bootList(LOCAL_PROF_KEY);
+_bigStart();
+window._fcReserve();
 let partyList    = _safeParseArr(LOCAL_PARTY_KEY);
 // Party BIN numbers — { encodedPartyName: "BIN string" }, one independent
 // Firebase key per party (see setPartyBin/getPartyBin below) rather than a
@@ -7403,7 +7853,7 @@ function _isKnownPdfLabel(s) {
 }
 // One-time migration: clear any buyerName that is actually a PDF label
 // (e.g. "FABRIC TYPE" grabbed when OUR REFFERENC was blank).
-(function _migrateBuyerNameLabels() {
+function _migrateBuyerNameLabels() {
     let changed = false;
     profiles.forEach(p => {
         if (p.buyerName && _isKnownPdfLabel(p.buyerName)) {
@@ -7411,8 +7861,9 @@ function _isKnownPdfLabel(s) {
             changed = true;
         }
     });
-    if (changed) localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
-})();
+    if (changed) try { _storeList(LOCAL_PROF_KEY, profiles); } catch (e) { console.error('Local save failed', e); }
+}
+_migrateBuyerNameLabels();
 
 // Seed data for the machine list, first-run only (i.e. nothing saved to
 // this device/Firebase yet) — this is the exact same machine→company
@@ -7938,7 +8389,7 @@ function _separateSessions(localArr, serverArr) {
         const id = String(s.id);
         const sameNo = _srvById.get(id) || [];
         const newButNumberDeleted = !!s.uid && _unsentUids.has(s.uid) && deleted.has(id);
-        if (!newButNumberDeleted && sameNo.some(x => _sameSession(s, x))) return;
+        if (!newButNumberDeleted && sameNo.some(x => _sameContent(s, x) || _sameSession(s, x))) return;
         const moved = server.find(t => String(t.id) !== id && !deleted.has(String(t.id)) && _sameSessionMoved(s, t) &&
             !locals.some(m => m !== s && String(m.id) === String(t.id) && _sameSession(m, t)));
         let to = null, clash = false;
@@ -7946,6 +8397,7 @@ function _separateSessions(localArr, serverArr) {
         else if (newButNumberDeleted || (sameNo.length && !deleted.has(id))) { to = _nextFreeNumber(server); clash = true; }
         if (to === null) return;
         s.id = to;
+        _jc.delete(s); _sigC.delete(s);                          // its remembered text and signature carry the old number
         const mine = (_pendCards[id] || []).filter(c => (s.cards || []).some(x => String(x.id) === c));
         if (mine.length) {                                       // its not-yet-confirmed cards move with it
             mine.forEach(c => { _forgetPendingCard(id, c); _notePendingCard(to, c); });
@@ -7982,6 +8434,7 @@ function _persistBase() {
     clearTimeout(_baseTimer);
     _baseTimer = setTimeout(() => {
         if (_fullInFlight || !_srvIdx.size) return;
+        if (localStorage.getItem('fc_behind_' + LOCAL_DATA_KEY) !== null) return;   // the stored list is older: keep the older note
         const o = {};
         _srvIdx.forEach((i, id) => { o[id] = [_srvSig[i] || '', _synced.get(id) || '']; });
         try { localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(o)); } catch (e) { try { localStorage.removeItem(SYNC_BASE_KEY); } catch (x) {} }
@@ -8002,18 +8455,40 @@ function _canon(v) {                                         // same text no mat
     return out.length ? '{' + out.join(',') + '}' : '';
 }
 function _contentSig(item) { return _hash(_canon(item)); }
+/* Same content as the database sees it (a missing field = null = an empty list), decided without building any text.
+   Used so that a server copy which says nothing new costs almost nothing, however big the data grows. */
+const _ownKey = Object.prototype.hasOwnProperty;
+function _isBlank(v) {
+    if (v === null || v === undefined) return true;
+    if (typeof v !== 'object') return false;
+    for (const k in v) if (!_isBlank(v[k])) return false;
+    return true;
+}
+function _sameContent(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return _isBlank(a) && _isBlank(b);
+    if (Array.isArray(a) && Array.isArray(b)) {             // rolls and cards: by position (much faster than by name)
+        const n = Math.max(a.length, b.length);
+        for (let i = 0; i < n; i++) if (a[i] !== b[i] && !_sameContent(a[i], b[i])) return false;
+        return true;
+    }
+    for (const k in a) if (a[k] !== b[k] && !_sameContent(a[k], b[k])) return false;
+    for (const k in b) if (!_ownKey.call(a, k) && !_isBlank(b[k])) return false;
+    return true;
+}
+const _sigC = new WeakMap(), _sigByText = new Map();   // the same text always has the same signature
 function _saveSent() {
     try { localStorage.setItem(SENT_KEY, JSON.stringify(_sentVers)); } catch (e) { try { localStorage.removeItem(SENT_KEY); } catch (x) {} }
 }
 function _noteSent(items) {
     items.forEach(it => {
         if (!it) return;
-        const id = String(it.id), sig = _contentSig(it), a = (_sentVers[id] || []).filter(x => x !== sig);
+        const id = String(it.id), sig = _itemSig(it), a = (_sentVers[id] || []).filter(x => x !== sig);
         a.push(sig); _sentVers[id] = a.slice(-6);
     });
     _saveSent();
 }
-function _isOwnSent(id, serverItem) { const a = _sentVers[String(id)]; return !!a && a.indexOf(_contentSig(serverItem)) !== -1; }
+function _isOwnSent(id, serverItem) { const a = _sentVers[String(id)]; return !!a && a.indexOf(_itemSig(serverItem)) !== -1; }
 /* A version that did NOT come from this phone has arrived → what we sent before is history. */
 function _forgetSentIfForeign(id, serverItem) {
     if (_sentVers[id] && !_isOwnSent(id, serverItem)) { delete _sentVers[id]; return true; }
@@ -8074,7 +8549,9 @@ function _mergeSessions(localArr, serverArr) {
         const existing = merged.get(s.id);
         if (!existing) {
             merged.set(s.id, s);
-        } else if (_jstr(existing) !== _jstr(s)) {
+        } else if (_sameContent(existing, s)) {
+            merged.set(s.id, s);                                 // nothing differs
+        } else {
             if (_isOwnSent(s.id, existing)) { merged.set(s.id, s); return; }   // our own earlier upload coming back → this phone is ahead
             const base = _baseFor(String(s.id));
             const serverSame = !!base.sv && (base.sv === _itemSig(existing) || base.sv === _jhash(existing));   // the server copy has not changed since we last agreed
@@ -8187,7 +8664,7 @@ function _mergeStrings(localArr, serverArr) {
      • server empty            → follow it only if this device had seen data there before (someone deleted it);
                                  otherwise push local up (first-time upload). */
 function _baseGet(k) { try { const v = JSON.parse(localStorage.getItem('fc_v46_base_' + k) || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; } }
-function _baseSet(k, v) { try { localStorage.setItem('fc_v46_base_' + k, JSON.stringify(v || [])); } catch (e) {} }
+function _baseSet(k, v) { try { if (_listStale[k]) localStorage.removeItem('fc_v46_base_' + k); else localStorage.setItem('fc_v46_base_' + k, JSON.stringify(v || [])); } catch (e) {} }
 function _markSynced(k) { try { localStorage.setItem('fc_v46_synced_' + k, '1'); } catch (e) {} }
 function _wasSynced(k) { try { return localStorage.getItem('fc_v46_synced_' + k) === '1'; } catch (e) { return false; } }
 function _merge3ById(local, server, base) {
@@ -8214,7 +8691,9 @@ function _merge3Strings(local, server, base) {
 function _applySimple(key, val, o) {
     const server = (Array.isArray(val) ? val : (val && typeof val === 'object' ? Object.values(val) : [])).filter(x => x != null);
     const local = o.get() || [];
+    _noteListSeen(key, val);
     if (o.pending()) {
+        if (o.separate) o.separate(local, server);
         o.set(o.strings ? _merge3Strings(local, server, _baseGet(key)) : _merge3ById(local, server, _baseGet(key)));
         o.saveLocal(); o.after(); o.push();
         return;
@@ -8271,7 +8750,7 @@ dbRef.once('value').then(snap => {
 // snapshot is written first; anything unusual is left untouched.
 let _reconcileBusy = false;
 function _reconcileNumericCards() {
-    if (_reconcileBusy || !Array.isArray(data) || !Array.isArray(profiles) || !profiles.length) return;
+    if (_reconcileBusy || _bigWait || !Array.isArray(data) || !Array.isArray(profiles) || !profiles.length) return;
     _reconcileBusy = true;
     try {
         const cutoff = Date.now() - 60 * 864e5, plan = [];
@@ -8384,12 +8863,17 @@ function _cleanServerList(raw) {
     const arr = raw.filter(x => x && typeof x === 'object');
     return { arr, holes: arr.length !== raw.length };
 }
+let _dataSnapSeen = false;
+let _srvSnap = null;          // the last server copy this phone merged (a snapshot never changes afterwards)
 function _applyDataSnap(snap) {
+    if (_bigWait) { _held.data = () => _applyDataSnap(snap); return; }
+    _srvSnap = snap;
     const _raw = snap.val();
     const _c = _cleanServerList(_raw);
     if (_c.holes) snap = { val: () => _c.arr, key: snap.key, exists: () => true };
     _lastSnapVal = undefined;
-    _applyDataSnapCore(snap);                                   // the existing merge logic, unchanged
+    try { _applyDataSnapCore(snap); }                           // the existing merge logic, unchanged
+    finally { _srvObjs = null; }
     try { if (_lastSnapVal !== undefined) _adoptServer(_lastSnapVal, false, _c.holes); } catch (e) { _srvReady = false; }
     // a gap is repaired by a full send — but only if it is still there after a few seconds (see _pushSessions)
     if (_c.holes) { _dataPending = true; try { localStorage.setItem(PEND_DATA_KEY, '1'); } catch (e) {} _scheduleDbPush(); }
@@ -8401,6 +8885,7 @@ function _applyDataSnapCore(snap) {
     _serverValueReceived = true;
     const d = snap.val();
     _lastSnapVal = d;
+    _srvObjs = Array.isArray(d) ? new Set(d) : null;
     if (_dataPending) {
         // Unsynced local changes exist (possibly from days offline while
         // another device kept working online). Don't blindly keep local
@@ -8409,14 +8894,17 @@ function _applyDataSnapCore(snap) {
         // every session that exists on EITHER side, then push the merged
         // result up. Once that succeeds, _dataPending clears and future
         // snapshots are trusted normally again.
-        data = _mergeSessions(data, Array.isArray(d) ? d : []);
-        // save() (right below) does its own localStorage.setItem(data) as
-        // its first line — writing it here too would serialize the same
-        // (potentially large) array twice in a row for no reason, right at
-        // the exact moment — reconnecting after offline work — where that
-        // extra work is most likely to be felt as a stall.
-        _refreshVisibleScreen();
-        save();
+        const arr = Array.isArray(d) ? d : [];
+        const renumbered = _separateSessions(data, arr).length;          // (the merge does this too; counted here)
+        const gen = _jGen, before = data, merged = _mergeSessions(data, arr);
+        const same = !renumbered && gen === _jGen &&             // (the merge bumps _jGen if it removed deleted rolls in place)
+            merged.length === before.length && merged.every((s, i) => s === before[i]);
+        data = merged;
+        // The server showing what this phone already holds (usually our own upload coming back) needs no
+        // rewrite and no redraw — only the upload has to finish.
+        if (same) _scheduleDbPush();
+        else { _refreshVisibleScreen(); save(); }
+        _dataSnapSeen = true;
         _updateStatusBar();
         _fixGarbageSerialIds();
         return;
@@ -8426,11 +8914,15 @@ function _applyDataSnapCore(snap) {
         // Server IS the authoritative state — accept server version for ALL
         // sessions it knows about (including edits from other devices).
         // Only keep local sessions that aren't on the server yet (edge case).
-        const clashed = _separateSessions(data, d).some(c => c.clash);
+        const moved = _separateSessions(data, d);
+        const clashed = moved.some(c => c.clash);
         const deletedIds = _getDeletedIds();
+        const mine = new Map(); (data || []).forEach(s => { if (s) mine.set(String(s.id), s); });
         const serverMap  = new Map();
         (d || []).forEach(s => {
-            if (!deletedIds.has(String(s.id))) serverMap.set(s.id, s);
+            if (deletedIds.has(String(s.id))) return;
+            const l = mine.get(String(s.id));
+            serverMap.set(s.id, l && _sameContent(l, s) ? l : s);        // unchanged sessions keep this phone's copy
         });
         const finalArr = [...serverMap.values()];
         (data || []).forEach(s => {
@@ -8438,13 +8930,15 @@ function _applyDataSnapCore(snap) {
                 finalArr.push(s); // local-only session — keep it
             }
         });
-        if (_jarr(finalArr) !== _jarr(data)) {
+        const changed = moved.length > 0 || finalArr.length !== data.length || finalArr.some((s, i) => s !== data[i]);
+        if (changed) {
             data = finalArr;
             _markStatsCacheDirty(); // server/another device changed data outside save()
-            try { localStorage.setItem(LOCAL_DATA_KEY, _jarr(data)); } catch (e) { console.error('Local save failed', e); }
+            try { _storeList(LOCAL_DATA_KEY, data); } catch (e) { console.error('Local save failed', e); }
             _writeBackupSnapshot();
         }
-        _refreshVisibleScreen();
+        if (changed || !_dataSnapSeen) _refreshVisibleScreen();
+        _dataSnapSeen = true;
         _lastSyncTime = Date.now();
         _updateStatusBar();
         if (clashed) save();                                   // upload the session that got a new number
@@ -8457,6 +8951,7 @@ function _applyDataSnapCore(snap) {
 dbRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyDataSnap(s)) : _applyDataSnap(s));
 let _profServerLoaded = false;
 function _applyProfileSnap(snap) {
+    if (_bigWait) { _held.profs = () => _applyProfileSnap(snap); return; }
     const firstLoad = !_profServerLoaded; _profServerLoaded = true;
     if (firstLoad) setTimeout(() => { try { _gomezKick(); } catch (e) {} }, 2500);   // Drive inbox waits for profiles to be loaded
     setTimeout(() => { try { _gomezScheduleFix(1000); } catch (e) {} }, 3000);          // …and so does completing bare card names (3190 -> AT3190)
@@ -8484,7 +8979,7 @@ function _applyProfileSnap(snap) {
         const merged = _mergeProfiles(profiles, p, false);
         profiles = merged;
         _resetProfSigs();
-        try { localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles)); } catch (e) { console.error('Local save failed', e); }
+        try { _storeList(LOCAL_PROF_KEY, profiles); } catch (e) { console.error('Local save failed', e); }
         _markStatsCacheDirty();
         _refreshVisibleScreen();
         _lastSyncTime = Date.now();
@@ -9373,15 +9868,15 @@ function _applyMachineSnap(snap) {
     _applySimple('machines', snap.val(), {
         get: () => machineList, set: v => { machineList = v; },
         pending: () => _machinePending, push: _syncMachines,
-        saveLocal: () => localStorage.setItem(LOCAL_MACHINE_KEY, JSON.stringify(machineList)),
+        saveLocal: () => _keepList('machines', machineList),
         after: () => { _rebuildMachineMap(); if (document.getElementById('machineEditorModal')) _renderMachineList(); }
     });
 }
 function _applyYarnSnap(snap) {
     _applySimple('yarn', snap.val(), {
         get: () => yarnSessions, set: v => { yarnSessions = v; },
-        pending: () => _yarnPending, push: _syncYarnSessions,
-        saveLocal: () => localStorage.setItem(LOCAL_YARN_SESS_KEY, JSON.stringify(yarnSessions)),
+        pending: () => _yarnPending, push: _syncYarnSessions, separate: _separateYarn,
+        saveLocal: () => _keepList('yarn', yarnSessions),
         after: () => { try { renderYarnHistory(); } catch (e) {} try { renderYarnSummarySection(); } catch (e) {} }
     });
     _migrateLegacyYarnIds();
@@ -9515,6 +10010,7 @@ yarnRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyYarnSnap(s)) :
 // a delete done on one device is respected by all other devices on next
 // open/reconnect. Merges with local tombstones (union) so no delete is lost.
 function _applyTombSnap(snap) {
+    if (_bigWait) { _held.tombs = () => _applyTombSnap(snap); return; }
     // Reads either shape: the old plain array (pre-fix data still sitting on
     // the server) or the new {id: true, ...} map. See _addDeletedId() for why
     // the map shape is the one going forward.
@@ -9547,13 +10043,14 @@ function _applyTombSnap(snap) {
         const before = data.length;
         data = data.filter(s => !merged.has(String(s.id)));
         if (data.length < before) {
-            localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify(data));
+            _storeList(LOCAL_DATA_KEY, data);
             try { renderHistory(); } catch(e) {}
         }
     } catch(e) {}
 }
 tombstonesRef.on('value', s => window._lhRemote ? _lhRemote(() => _applyTombSnap(s)) : _applyTombSnap(s));
 function _applyProfTombSnap(snap) {
+    if (_bigWait) { _held.profTombs = () => _applyProfTombSnap(snap); return; }
     const val = snap.val();
     let serverIds, legacyArray = false;
     if (Array.isArray(val))                         { serverIds = val.map(String); legacyArray = val.length > 0; }
@@ -9577,7 +10074,7 @@ function _applyProfTombSnap(snap) {
         profiles = profiles.filter(pr => !merged.has(String(pr.id)));
         if (profiles.length < before) {
             _resetProfSigs();
-            localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+            _storeList(LOCAL_PROF_KEY, profiles);
             _markStatsCacheDirty();
             try { _refreshVisibleScreen(); } catch(e) {}
         }
@@ -9753,7 +10250,7 @@ function _ssBackupInfo() {
     if (!last) {
         if (_ssBkTs === null) {
             _ssBkTs = 0;
-            try { const h = (parseInt(localStorage.getItem(BACKUP_HEAD_KEY) || '0', 10) + 2) % 3; const m = (localStorage.getItem(BACKUP_SLOT_KEYS[h]) || '').slice(0, 80).match(/"ts":"([^"]+)"/); if (m) _ssBkTs = Date.parse(m[1]) || 0; } catch (e) {}
+            try { const h = (parseInt(localStorage.getItem(BACKUP_HEAD_KEY) || '0', 10) + 2) % 3; const m = (localStorage.getItem(BACKUP_SLOT_KEYS[h]) || '').slice(0, 80).match(/"ts":"([^"]+)"/); _ssBkTs = Date.parse(localStorage.getItem('fc_bk_ts') || (m && m[1]) || '') || 0; } catch (e) {}
         }
         last = _ssBkTs;
     }
@@ -10001,14 +10498,15 @@ async function save() {
     // overwriting it with nothing. This prevents a race or accidental
     // in-memory clear from erasing all saved sessions.
     if (data.length === 0) {
-        const stored = _safeParseArr(LOCAL_DATA_KEY);
+        if (_bigWait) return;                          // the full list is not here yet
+        const stored = _storedList(LOCAL_DATA_KEY);
         if (stored.length > 0) {
             data = stored;
             console.warn('save() guard: in-memory data was empty but localStorage has',
                 stored.length, 'sessions — restored from storage, not overwriting');
         } else {
             // Genuinely nothing to save — clear pending and return
-            localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify([]));
+            _storeList(LOCAL_DATA_KEY, data);
             localStorage.setItem(PEND_DATA_KEY, '0');
             _dataPending = false;
             _clearPendingCards();
@@ -10019,10 +10517,10 @@ async function save() {
     // is force-killed between the two writes the flag is already set and
     // the next launch will merge rather than trust a stale server snapshot.
     _dataPending = true;
-    localStorage.setItem(PEND_DATA_KEY, '1');
+    _lsTry(PEND_DATA_KEY, '1');
     // Durability step — MUST stay synchronous/immediate. This is what
     // survives the app being closed a moment after a tap while still offline.
-    try { _lsPutIfChanged(LOCAL_DATA_KEY, _jarr(data)); }
+    try { _storeList(LOCAL_DATA_KEY, data); }
     catch (e) {   // still no room: upload anyway, never block the sync
         console.error('Local save failed', e);
         try { showToast('⚠ Phone storage is full. Keep the app open until it shows synced.'); } catch (x) {}
@@ -10088,34 +10586,58 @@ document.addEventListener('visibilitychange', () => {
     if (!document.hidden) _forceResync(true);
     if (document.hidden && _backupTimer) { clearTimeout(_backupTimer); _backupTimer = null; _writeBackupSnapshot(); }
 });
+/* The three copies live in the phone's database (room for a long history). The old place in localStorage
+   is used only if the database cannot be. */
 function _writeBackupSnapshot() {
-    if (!data || data.length === 0) return;   // nothing worth backing up
+    if (_bigWait || !data || data.length === 0) return;   // nothing worth backing up
     _lastBackupAt = Date.now();
     try {
         const head = parseInt(localStorage.getItem(BACKUP_HEAD_KEY) || '0', 10) % 3;
-        const snapshot = JSON.stringify({ ts: new Date().toISOString(), data: data });
-        localStorage.setItem(BACKUP_SLOT_KEYS[head], snapshot);
+        const ts = new Date().toISOString();
+        const snapshot = JSON.stringify({ ts: ts, data: data });
         localStorage.setItem(BACKUP_HEAD_KEY, String((head + 1) % 3));
+        _idb('readwrite', s => s.put(snapshot, 'bk' + head)).then(() => {
+            localStorage.removeItem(BACKUP_SLOT_KEYS[head]);
+            localStorage.setItem('fc_bk_ts', ts);
+        }).catch(() => {
+            try { localStorage.setItem(BACKUP_SLOT_KEYS[head], snapshot); localStorage.setItem('fc_bk_ts', ts); } catch (e) {}
+        });
     } catch(e) { /* storage full — silently skip, primary data already written */ }
 }
-
-function _readBackupSlots() {
-    const slots = [];
+// copies made by the previous version move to the database, which frees most of localStorage
+async function _moveOldBackups() {
+    const tsOf = t => { const m = String(t || '').slice(0, 80).match(/"ts":"([^"]+)"/); return m ? m[1] : ''; };
     for (let i = 0; i < 3; i++) {
+        const raw = localStorage.getItem(BACKUP_SLOT_KEYS[i]);
+        if (!raw) continue;
         try {
-            const raw = localStorage.getItem(BACKUP_SLOT_KEYS[i]);
-            if (!raw) { slots.push(null); continue; }
-            const parsed = JSON.parse(raw);
-            slots.push(parsed);
-        } catch(e) { slots.push(null); }
+            const have = await _idb('readonly', s => s.get('bk' + i));
+            if (!have || tsOf(have) < tsOf(raw)) await _idb('readwrite', s => s.put(raw, 'bk' + i));
+            localStorage.removeItem(BACKUP_SLOT_KEYS[i]);
+            if (tsOf(raw) > (localStorage.getItem('fc_bk_ts') || '')) localStorage.setItem('fc_bk_ts', tsOf(raw));
+        } catch (e) { return; }                 // no database: they stay where they are
+    }
+    window._fcReserve();
+}
+setTimeout(_moveOldBackups, 8000);
+
+async function _readBackupSlots() {
+    const slots = [], parse = t => { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } };
+    for (let i = 0; i < 3; i++) {
+        let kept = null;
+        try { kept = parse(await _idb('readonly', s => s.get('bk' + i))); } catch (e) {}
+        const old = parse(localStorage.getItem(BACKUP_SLOT_KEYS[i]));
+        slots.push(kept && old ? (String(kept.ts) >= String(old.ts) ? kept : old) : kept || old);
     }
     return slots;
 }
 
-function openBackupRestoreModal() {
-    const slots = _readBackupSlots();
+async function openBackupRestoreModal() {
     const container = document.getElementById('backupSlotList');
     if (!container) return;
+    container.innerHTML = '<div style="padding:20px 0;text-align:center;color:var(--muted);font-size:13px;">Loading…</div>';
+    document.getElementById('backupRestoreModal').classList.add('open');
+    const slots = await _readBackupSlots();
     let html = '';
     let hasAny = false;
     slots.forEach((s, i) => {
@@ -10135,15 +10657,14 @@ function openBackupRestoreModal() {
     });
     if (!hasAny) html = `<div style="padding:20px 0;text-align:center;color:var(--muted);font-size:13px;">No backups found yet.<br><span style="font-size:11px;">Backups are created automatically when you save data.</span></div>`;
     container.innerHTML = html;
-    document.getElementById('backupRestoreModal').classList.add('open');
 }
 
 function closeBackupRestoreModal() {
     document.getElementById('backupRestoreModal').classList.remove('open');
 }
 
-function restoreFromBackup(slotIndex) {
-    const slots = _readBackupSlots();
+async function restoreFromBackup(slotIndex) {
+    const slots = await _readBackupSlots();
     const s = slots[slotIndex];
     if (!s || !Array.isArray(s.data) || s.data.length === 0) {
         showToast('⚠ This backup slot is empty or corrupted.');
@@ -10154,9 +10675,9 @@ function restoreFromBackup(slotIndex) {
     if (!confirm(`Restore ${s.data.length} session(s) from backup saved at:\n${dateStr}\n\nThis will REPLACE your current data. Continue?`)) return;
     data = s.data;
     _markStatsCacheDirty();
-    localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify(data));
     _dataPending = true;
-    localStorage.setItem(PEND_DATA_KEY, '1');
+    _lsTry(PEND_DATA_KEY, '1');
+    try { _storeList(LOCAL_DATA_KEY, data); } catch (e) { console.error('Local save failed', e); showToast('⚠ Phone storage is full. Keep the app open until it shows synced.'); }
     _scheduleDbPush();
     closeBackupRestoreModal();
     renderHistory();
@@ -10189,9 +10710,8 @@ function restoreFromBackup(slotIndex) {
      full send.
    • _dataPending is cleared only after a push finished with nothing refused.
    • If the server layout is unknown, anything was deleted/reordered here, many sessions changed, or
-     anything unexpected happens, the full list is sent exactly as before. A full send is also forced
-     every 100 small pushes and after ~15 s of uninterrupted refusals, and small pushes switch off for
-     the session if the database ever rejects them. */
+     anything unexpected happens, the full list is sent — but only if the online list is still the one this
+     phone has merged (see _fullSend). */
 function _hash(t) {
     let h = 0x811c9dc5;
     for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
@@ -10199,11 +10719,20 @@ function _hash(t) {
 }
 /* Signature that reads the same for the phone copy and the Firebase copy. Firebase drops null / empty
    fields and re-orders keys, so a plain JSON hash left ungrouped sessions "unsent" after every reload. */
-const _sigC = new WeakMap();
 function _itemSig(item) {
     if (item === null || typeof item !== 'object') return _jhash(item);
     let c = _sigC.get(item);
-    if (!c || c.g !== _jGen) { c = { g: _jGen, h: _contentSig(item) }; _sigC.set(item, c); }
+    if (!c || c.g !== _jGen) {
+        const text = _jstr(item);
+        let h = _sigByText.get(text);
+        if (h === undefined) {
+            h = _contentSig(item);
+            if (_sigByText.size > 2 * data.length + 200) _sigByText.clear();
+            _sigByText.set(text, h);
+        }
+        c = { g: _jGen, h: h };
+        _sigC.set(item, c);
+    }
     return c.h;
 }
 
@@ -10225,9 +10754,9 @@ function _adoptServer(d, layoutOnly, broken) {
     for (let i = 0; i < d.length; i++) {
         const id = String(d[i].id);
         ids[i] = id; idx.set(id, i);
-        sigs[i] = _itemSig(d[i]);                                               // server-side form
-        if (layoutOnly) continue;
         const li = byId.get(id);
+        sigs[i] = (li && li !== d[i] && _sameContent(li, d[i])) ? _itemSig(li) : _itemSig(d[i]);   // server-side form
+        if (layoutOnly) continue;
         const pi = pIdx.get(id);
         if (pi === undefined || pSig[pi] !== sigs[i]) _seenAt.set(id, Date.now());   // server content is new to us
         if (pi === undefined || pSig[pi] !== sigs[i]) { if (_forgetSentIfForeign(id, d[i])) _sentDropped++; }   // only a CHANGED server copy: an upload of ours may still be travelling
@@ -10325,24 +10854,52 @@ async function _execDelta(plan) {
     return 'ok';
 }
 
+/* The whole list is uploaded only when it has to be (a session deleted here, a repair, very many changes).
+   It is written ONLY IF the online list is still exactly the one this phone has merged, so it can never wipe out
+   something another phone added or changed a moment ago. If it changed, nothing is written: the new copy is
+   merged first and the upload is tried again. */
+let _fullRefused = 0, _deltaResets = 0;
 async function _fullSend() {
     const arr = data;
-    // The SDK copies the array synchronously inside set(), so fingerprints taken now describe exactly what is sent.
     const sigs = arr.map(s => [String(s && s.id), _itemSig(s)]);
-    _synced = new Map(sigs);
-    _noteSent(arr);
+    const copy = JSON.parse(_jarr(arr));                       // exactly what will be sent
+    const seen = _srvSnap ? _srvSnap.val() : null;            // exactly what it was merged with
+    _noteSent(copy);
     _fullInFlight = true;
+    let refused = false;
     try {
-        await dbRef.set(arr);
+        const r = await dbRef.transaction(cur => (_sameContent(cur, seen) ? copy : undefined), undefined, false);
+        refused = !r.committed;
     } catch (e) { _srvReady = false; _forceFull = true; _synced = new Map(); throw e; }
     finally { _fullInFlight = false; }
+    if (refused) {
+        _fullRefused++;
+        if (_fullRefused >= 3) { _forceFull = false; _deltaFails = 0; _conflictStreak = 0; }   // meanwhile small per-session uploads carry on
+        const fresh = await dbRef.once('value');
+        window._lhRemote ? _lhRemote(() => _applyDataSnap(fresh)) : _applyDataSnap(fresh);
+        return 'conflict';
+    }
+    _fullRefused = 0;
+    _synced = new Map(sigs);
     _deltaPushes = 0; _forceFull = false; _brokenSince = 0;
+    if (_deltaFails && _deltaResets < 5) { _deltaFails = 0; _deltaResets++; }   // small uploads come back after the repair
     try { _adoptServer((await dbRef.once('value')).val(), true); } catch (e) { _srvReady = false; }   // learn the layout from our own write
+    return 'ok';
+}
+
+/* Every 100 small uploads: compare with the online copy and re-send only what differs (nothing is re-uploaded otherwise). */
+async function _verifyServer() {
+    const cur = (await dbRef.once('value')).val();
+    _deltaPushes = 0;
+    if (!Array.isArray(cur)) return;
+    const mine = new Map(); data.forEach(s => { if (s) mine.set(String(s.id), s); });
+    cur.forEach(s => { const li = s && mine.get(String(s.id)); if (li && !_sameContent(li, s)) _synced.delete(String(s.id)); });
 }
 
 async function _pushSessions() {
     if (_brokenSince && Date.now() - _brokenSince < 3000) return 'conflict';   // gaps/duplicates may just be updates still arriving — wait before rewriting anything
-    if (_srvReady && !_forceFull && _deltaPushes < 100 && _deltaFails < 2) {
+    if (_srvReady && !_forceFull && _deltaFails < 2) {
+        if (_deltaPushes >= 100) await _verifyServer();
         const plan = _planDelta();
         if (plan) {
             if (!plan.ops.length) return 'ok';                                 // server already holds exactly this
@@ -10351,8 +10908,7 @@ async function _pushSessions() {
             return r;
         }
     }
-    await _fullSend();
-    return 'ok';
+    return _fullSend();
 }
 function _schedulePushRetry(ms) {
     clearTimeout(_retryT);
@@ -10404,6 +10960,7 @@ async function _runDbPush() {
                 _dataPending = false;
                 localStorage.setItem(PEND_DATA_KEY, '0');
                 _clearPendingCards();   // server now has every card added so far
+                _bigTrim(LOCAL_DATA_KEY);
             }
             _lastSyncTime = Date.now();
             // Extra safety: write a confirmed-synced backup snapshot on every
@@ -10413,7 +10970,9 @@ async function _runDbPush() {
         }
     } catch(e) {
         console.error('Sync error — will retry once back online', e);
-        _srvReady = false; _forceFull = true; _deltaFails++;   // unsure what the server holds now → the retry sends the full list once (self-heal)
+        // A dropped connection: the same small upload is tried again (it only writes over what it expects to find).
+        // Anything else: unsure what the server holds now → the retry sends the full list once (self-heal).
+        if (!/disconnect/i.test(String(e && e.message))) { _srvReady = false; _forceFull = true; _deltaFails++; }
         _schedulePushRetry(4000);
         // _dataPending stays true — dbRef.on('value') re-pushes on reconnect
     } finally {
@@ -11073,7 +11632,7 @@ function _coPickConfirm() {
     // Save recent parties
     let recents = JSON.parse(localStorage.getItem('fc_recents') || '[]');
     recents = [effectiveParty, ...recents.filter(p => p !== effectiveParty)].slice(0, 5);
-    localStorage.setItem('fc_recents', JSON.stringify(recents));
+    _lsTry('fc_recents', JSON.stringify(recents));
     save();
     switchSc('entry-screen');
 }
@@ -13096,7 +13655,7 @@ function ccwConfirmReopen() {
     if (match) {
         match.closed = false; match.reopenedAt = Date.now();
         _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
         _markStatsCacheDirty();
         renderProfiles();
         renderSummaryPicker();
@@ -13236,7 +13795,7 @@ function _cocConfirmChange() {
             if (editIdx > -1) {
                 profiles[editIdx] = { ...profiles[editIdx], company: resolvedCo, updatedAt: Date.now() };
                 _syncProfiles();
-                localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+                _storeList(LOCAL_PROF_KEY, profiles);
                 _markStatsCacheDirty();
                 renderProfiles();
                 renderSummaryPicker();
@@ -14153,7 +14712,7 @@ function toggleBalSettlement(id) {
         p.balSettledAmt = 0;
         p.balSettledDate = '';
         _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
         _markStatsCacheDirty();
         renderProfiles(); renderSummaryPicker();
         showToast('↩️ Settlement removed');
@@ -14187,7 +14746,7 @@ function confirmBalSettle() {
     p.balSettledDate = new Date().toLocaleDateString('en-GB');
     document.getElementById('balSettleModal').classList.remove('open');
     _syncProfiles();
-    localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+    _storeList(LOCAL_PROF_KEY, profiles);
     _markStatsCacheDirty();
     renderProfiles(); renderSummaryPicker();
     showToast('✅ Balance settled · ' + amt.toFixed(2) + ' kg');
@@ -15808,7 +16367,7 @@ async function applyBulkChanges() {
 
         // Persist profiles
         _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
         _markStatsCacheDirty();
 
         closeBulkReview();
@@ -16165,7 +16724,7 @@ function saveProfile() {
         profiles.push({ id: Date.now().toString(), createdAt: Date.now(), ...formFields });
     }
     _syncProfiles();
-    localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+    _storeList(LOCAL_PROF_KEY, profiles);
     _markStatsCacheDirty();
     closeProfModal();
     renderProfiles();
@@ -16215,13 +16774,13 @@ function checkAndCreateProfile(cName, pName, company, diaText) {
         };
         profiles.push(newP);
         _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
         _markStatsCacheDirty();
     } else if (resolvedCo && !exists.company) {
         // Backfill company tag on first use if the existing profile has none yet
         exists.company = resolvedCo;
         _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
         _markStatsCacheDirty();
     }
 }
@@ -18114,7 +18673,7 @@ function confirmRenameParty() {
     });
     if (profUpdated > 0) {
         _syncProfiles();
-        localStorage.setItem(LOCAL_PROF_KEY, JSON.stringify(profiles));
+        _storeList(LOCAL_PROF_KEY, profiles);
         _markStatsCacheDirty();
         renderProfiles();
         renderSummaryPicker();
@@ -18129,7 +18688,7 @@ function confirmRenameParty() {
     // ── 5. Recent parties cache ──
     let recents = JSON.parse(localStorage.getItem('fc_recents') || '[]');
     recents = recents.map(p => p === oldName ? newName : p);
-    localStorage.setItem('fc_recents', JSON.stringify(recents));
+    _lsTry('fc_recents', JSON.stringify(recents));
     renderRecentParties();
 
     // ── 6. Summary picker current selection ──
@@ -30541,6 +31100,7 @@ function renderNoBillRolls() {
       if(!maybe) return;
       var k=es.filter(function(e){ return !(e&&typeof e.t==='number'&&ids.has(key(s.id,e))); });
       if(k.length!==es.length){ n+=es.length-k.length; c.entries=k; } }); });
+    if(n) _jGen++;   /* changed in place: remembered text/signatures are out of date */
     return n;
   }
   function purge(){ try{ if(strip(data)){ save(); try{_refreshVisibleScreen();}catch(x){} } }catch(x){} }
@@ -31053,7 +31613,7 @@ function renderNoBillRolls() {
                '|' + (typeof BILLNO === 'object' && BILLNO ? Object.keys(BILLNO).length : 0);
     }
     async function push(force) {
-        if (busy || !online || typeof db === 'undefined' || typeof _delxBuildIndex !== 'function' || !Array.isArray(data) || !data.length) return null;
+        if (busy || _bigWait || !online || typeof db === 'undefined' || typeof _delxBuildIndex !== 'function' || !Array.isArray(data) || !data.length) return null;
         const t = dayInfo(new Date()), fp = fingerprint(t.dmy);
         if (!force && fp === lastFp) return null;
         busy = true;
@@ -31100,7 +31660,7 @@ function renderNoBillRolls() {
     }
     // a period (one day or a range) is parked in Firebase under its own key; the Google script reads it from there
     async function pushKey(fromTs, toTs, key) {
-        if (!online || typeof db === 'undefined' || typeof _delxBuildIndex !== 'function' || !Array.isArray(data) || !data.length) return null;
+        if (_bigWait || !online || typeof db === 'undefined' || typeof _delxBuildIndex !== 'function' || !Array.isArray(data) || !data.length) return null;
         try {
             const out = window._dailyLedgerExport(fromTs, toTs);
             await db.ref(NODE + '/' + key).set({ v: 2, day: key, at: Date.now(), n: out.rows.length, kg: out.kg, heads: out.heads, rowsJson: JSON.stringify(out.rows) });
@@ -31200,7 +31760,11 @@ function lists(){return {s:data||[],y:yarnSessions||[],p:profiles||[],g:partyGro
   n:(partyList||[]).map(function(x){return {id:x,name:x};}),
   b:Object.keys(partyBins||{}).map(function(k){var v=partyBins[k];return {id:k,name:k,value:v};}),
   a:Object.keys(_partyAlias||{}).map(function(k){return {id:k,name:k,to:_partyAlias[k]};})};}
-function snap(){var o={},L=lists();for(var k in L){o[k]=new Map();L[k].forEach(function(r){if(r&&r.id!=null)o[k].set(String(r.uid||r.id),JSON.stringify(r,function(n,v){return n==='updatedAt'?undefined:v;}));});}return o;}
+/* A record's text without the updatedAt stamps. The filtered pass is slow, so it runs only when the plain text has a stamp, and once per version. */
+var lhMemo=new Map();
+function lhText(r,k){var raw=k==='s'?_jstr(r):JSON.stringify(r);if(raw.indexOf('"updatedAt"')<0)return raw;var t=lhMemo.get(raw);
+  if(t===undefined){t=JSON.stringify(r,function(n,v){return n==='updatedAt'?undefined:v;});if(lhMemo.size>20000)lhMemo.clear();lhMemo.set(raw,t);}return t;}
+function snap(){var o={},L=lists();Object.keys(L).forEach(function(k){var m=o[k]=new Map();L[k].forEach(function(r){if(r&&r.id!=null)m.set(String(r.uid||r.id),lhText(r,k));});});return o;}
 function tx(mode){return db_.transaction('log',mode).objectStore('log');}
 function put(e){e.sent=0;local(e);push(e);}
 function local(e){if(db_)try{tx('readwrite').put(e);}catch(x){}}
@@ -31231,9 +31795,10 @@ function check(){
   }
   base=cur;prune();
 }
-function soon(){clearTimeout(timer);timer=setTimeout(check,1500);}
+function lhLater(){if(window.requestIdleCallback)requestIdleCallback(function(){check();},{timeout:3000});else check();}
+function soon(){clearTimeout(timer);timer=setTimeout(lhLater,1500);}
 ['click','change','keyup'].forEach(function(n){document.addEventListener(n,soon,true);});
-setInterval(function(){if(!document.hidden)check();},15000);
+setInterval(function(){if(!document.hidden)lhLater();},15000);
 document.addEventListener('visibilitychange',function(){if(document.hidden)check();});
 base=snap();
 function flush(){mem.forEach(function(e){if(e.sent!==e.t)push(e);});}
